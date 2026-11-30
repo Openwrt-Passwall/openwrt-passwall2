@@ -2508,6 +2508,9 @@ msgstr "更新選項"
 msgid "MASQUE Path"
 msgstr "MASQUE 路徑"
 
+msgid "MASQUE XMUX connections"
+msgstr "MASQUE XMUX 連線數"
+
 msgid "Custom HTTP Headers"
 msgstr "自訂 HTTP 請求標頭"
 
