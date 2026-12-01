@@ -14,7 +14,8 @@ NFTSET_DIRECT6="psw2_direct6"
 NFTSET_VPS6="psw2_vps6"
 NFTSET_WAN6="psw2_wan6"
 
-FWMARK="0x50535732"
+# Keep the 0x00ff0000 field clear to avoid Tailscale connmark restoration.
+FWMARK="0x50005732"
 
 FWI=$(uci -q get firewall.passwall2.path 2>/dev/null)
 FAKE_IP="198.18.0.0/16"

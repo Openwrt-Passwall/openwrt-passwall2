@@ -13,7 +13,8 @@ IPSET_DIRECT6="psw2_direct6"
 IPSET_VPS6="psw2_vps6"
 IPSET_WAN6="psw2_wan6"
 
-FWMARK="0x50535732"
+# Keep the 0x00ff0000 field clear to avoid Tailscale connmark restoration.
+FWMARK="0x50005732"
 
 ipt=$(command -v iptables-legacy || command -v iptables)
 ip6t=$(command -v ip6tables-legacy || command -v ip6tables)
