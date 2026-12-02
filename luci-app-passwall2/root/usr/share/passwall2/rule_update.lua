@@ -45,6 +45,7 @@ local geosite_update = "0"
 
 local geoip_url = uci_get("@global_rules[0]", "geoip_url") or "https://github.com/Loyalsoldier/geoip/releases/latest/download/geoip.dat"
 local geosite_url = uci_get("@global_rules[0]", "geosite_url") or "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat"
+local gh_proxy_url = uci_get("@global_rules[0]", "gh_proxy_url") or ""
 local asset_location = uci_get("@global_rules[0]", "v2ray_location_asset") or "/usr/share/v2ray/"
 asset_location = asset_location:match("/$") and asset_location or (asset_location .. "/")
 local backup_path = "/tmp/bak_v2ray/"
@@ -57,6 +58,8 @@ end
 local function curl(url, file)
 	local http_code = 0
 	local header_str = ""
+	local host = url:match("^https?://([^/:?#]+)")
+	local use_gh_proxy = gh_proxy_url ~= "" and host and (host:lower() == "github.com" or host:lower() == "raw.githubusercontent.com")
 	local args = {
 		"-skL",
 		"--retry 3",
@@ -71,7 +74,12 @@ local function curl(url, file)
 	if file then
 		args[#args + 1] = "-o " .. file
 	end
-	local return_code, result = api.curl_auto(url, nil, args)
+	local return_code, result
+	if use_gh_proxy then
+		return_code, result = api.curl_direct(gh_proxy_url .. url, nil, args)
+	else
+		return_code, result = api.curl_auto(url, nil, args)
+	end
 	if result and result ~= "" then
 		local body, code = result:match("^(.-)%s*([0-9]+)$")
 		if code then
