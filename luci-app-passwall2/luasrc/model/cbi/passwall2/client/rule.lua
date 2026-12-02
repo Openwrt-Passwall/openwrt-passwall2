@@ -20,13 +20,13 @@ o:value("https://github.com/Chocolate4U/Iran-v2ray-rules/releases/latest/downloa
 o:value("https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geosite.dat", translate("runetfreedom/geosite (RU)"))
 o.default = o.keylist[1]
 
-o = s:option(ListValue, "gh_proxy_url", translate("GitHub Proxy"))
+o = s:option(Value, "gh_proxy_url", translate("GitHub Proxy"))
 o.default = ""
 o:value("", translate("Close(Not use)"))
-o:value("https://gh-proxy.org/", "gh-proxy.org")
-o:value("https://v4.gh-proxy.org/", "v4.gh-proxy.org")
-o:value("https://cdn.gh-proxy.org/", "cdn.gh-proxy.org")
-o:value("https://ghfast.top/", "ghfast.top")
+o:value("https://gh-proxy.org")
+o:value("https://v4.gh-proxy.org")
+o:value("https://cdn.gh-proxy.org")
+o:value("https://ghfast.top")
 
 o = s:option(Value, "v2ray_location_asset", translate("Location of Geo rule files"), translate("This variable specifies a directory where geoip.dat and geosite.dat files are."))
 o.default = "/usr/share/v2ray/"

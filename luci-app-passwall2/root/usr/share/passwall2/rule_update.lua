@@ -46,6 +46,9 @@ local geosite_update = "0"
 local geoip_url = uci_get("@global_rules[0]", "geoip_url") or "https://github.com/Loyalsoldier/geoip/releases/latest/download/geoip.dat"
 local geosite_url = uci_get("@global_rules[0]", "geosite_url") or "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat"
 local gh_proxy_url = uci_get("@global_rules[0]", "gh_proxy_url") or ""
+if gh_proxy_url ~= "" and gh_proxy_url:sub(-1) ~= "/" then
+	gh_proxy_url = gh_proxy_url .. "/"
+end
 local asset_location = uci_get("@global_rules[0]", "v2ray_location_asset") or "/usr/share/v2ray/"
 asset_location = asset_location:match("/$") and asset_location or (asset_location .. "/")
 local backup_path = "/tmp/bak_v2ray/"
