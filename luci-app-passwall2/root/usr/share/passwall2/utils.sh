@@ -3,6 +3,7 @@
 # Copyright (C) 2026 Openwrt-Passwall Organization
 
 CONFIG=passwall2
+DIRECT_GROUP=psw2_direct
 DIRECT_GID=9912
 APP_PATH=/usr/share/${CONFIG}
 TMP_PATH=/tmp/etc/${CONFIG}
@@ -393,7 +394,7 @@ ln_run() {
 		return
 	}
 
-	${file_func:-log 1 "${ln_name}"} "$@" >${output} 2>&1 &
+	sudo -g $DIRECT_GROUP ${file_func:-log 1 "${ln_name}"} "$@" >${output} 2>&1 &
 
 	[ -n "$NO_REC_PROCESS" ] && return
 
@@ -410,7 +411,7 @@ run_process_queue() {
 			cmd_check=$(echo $cmd | awk -F '>' '{print $1}')
 			icount=$(busybox pgrep -f "$(echo $cmd_check)" | wc -l)
 			if [ $icount = 0 ]; then
-				eval $(echo "nohup ${cmd} 2>&1 &") >/dev/null 2>&1 &
+				eval $(echo "nohup sudo -g $DIRECT_GROUP ${cmd} 2>&1 &") >/dev/null 2>&1 &
 			fi
 			mv -f ${TMP_PROCESS_LIST_PATH}/${filename} ${TMP_SCRIPT_FUNC_PATH}/queued_${filename}
 		done
