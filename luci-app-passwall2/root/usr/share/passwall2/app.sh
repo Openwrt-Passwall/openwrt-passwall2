@@ -913,6 +913,7 @@ start() {
 	export ENABLE_DEPRECATED_GEOIP=true
 	export SS_SYSTEM_DNS_RESOLVER_FORCE_BUILTIN=1
 	ulimit -n 65535
+	grep "${DIRECT_GROUP}:x:${DIRECT_GID}:" /etc/group >/dev/null; [ $? -ne 0 ] && echo "${DIRECT_GROUP}:x:${DIRECT_GID}:" >> /etc/group
 	start_haproxy
 	start_socks
 	nftflag=0
