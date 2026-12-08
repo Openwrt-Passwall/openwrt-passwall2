@@ -1586,8 +1586,11 @@ msgstr "Не удалось переместить файл в: %s"
 msgid "An XHttpObject in JSON format, used for sharing."
 msgstr "XHttpObject в формате JSON, используется для обмена настройками."
 
-msgid "Enable Mux.Cool"
-msgstr "Включить Mux.Cool"
+msgid "Multiplex"
+msgstr "Мультиплексирование"
+
+msgid "Mux protocol"
+msgstr "Протокол мультиплексирования"
 
 msgid "Mux concurrency"
 msgstr "Макс. параллельных соединений"

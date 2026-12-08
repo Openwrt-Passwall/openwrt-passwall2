@@ -1585,8 +1585,11 @@ msgstr "انتقال فایل جدید به مسیر امکان‌پذیر نی�
 msgid "An XHttpObject in JSON format, used for sharing."
 msgstr "یک XHttpObject در فرمت JSON، برای اشتراک‌گذاری استفاده می‌شود."
 
-msgid "Enable Mux.Cool"
-msgstr "فعال‌سازی Mux.Cool"
+msgid "Multiplex"
+msgstr "چندگانه‌سازی"
+
+msgid "Mux protocol"
+msgstr "پروتکل چندگانه‌سازی"
 
 msgid "Mux concurrency"
 msgstr "همزمانی Mux"

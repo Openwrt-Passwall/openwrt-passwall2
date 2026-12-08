@@ -1577,8 +1577,11 @@ msgstr "無法移動新文件到：%s"
 msgid "An XHttpObject in JSON format, used for sharing."
 msgstr "JSON 格式的 XHttpObject，用來實现分享。"
 
-msgid "Enable Mux.Cool"
-msgstr "啟用 Mux.Cool"
+msgid "Multiplex"
+msgstr "多路複用"
+
+msgid "Mux protocol"
+msgstr "多路複用協議"
 
 msgid "Mux concurrency"
 msgstr "最大並發連接數"
