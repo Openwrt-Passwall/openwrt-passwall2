@@ -644,6 +644,12 @@ msgstr "Показывать адрес и порт узла"
 msgid "URL Test Address"
 msgstr "Адрес для проверки"
 
+msgid "Bypass nodes"
+msgstr "Узлы обхода"
+
+msgid "Bypass nodes to avoid double proxying."
+msgstr "Пропускайте узлы, чтобы избежать двойного проксирования."
+
 msgid "URL Test"
 msgstr "URL-тест"
 

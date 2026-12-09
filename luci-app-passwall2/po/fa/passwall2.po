@@ -643,6 +643,12 @@ msgstr "نمایش آدرس و پورت سرور"
 msgid "URL Test Address"
 msgstr "آدرس تست URL"
 
+msgid "Bypass nodes"
+msgstr "گره‌های میان‌بر"
+
+msgid "Bypass nodes to avoid double proxying."
+msgstr "برای پرهیز از پروکسی‌شدنِ مضاعف، از گره‌ها عبور کنید (آن‌ها را دور بزنید)."
+
 msgid "URL Test"
 msgstr "تست URL"
 

@@ -635,6 +635,12 @@ msgstr "显示服务器地址和端口"
 msgid "URL Test Address"
 msgstr "URL 测试地址"
 
+msgid "Bypass nodes"
+msgstr "绕过节点"
+
+msgid "Bypass nodes to avoid double proxying."
+msgstr "绕过节点，以避免多重代理。"
+
 msgid "URL Test"
 msgstr "URL 测试"
 
