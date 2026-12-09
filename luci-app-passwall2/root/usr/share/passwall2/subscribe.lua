@@ -2024,6 +2024,15 @@ local function select_node(nodes, config, parentConfig)
 				end
 			end
 		end
+		if not server and config.currentNode.protocol == "_custom" then
+			for _, node in ipairs(nodes) do
+				if node.type == config.currentNode.type and node.protocol == "_custom" and
+					node.group == config.currentNode.group and node.remarks == config.currentNode.remarks then
+					server = node[".name"]
+					break
+				end
+			end
+		end
 		-- First priority: Type + Notes + IP + Port + Group
 		if not server then
 			for index, node in pairs(nodes) do
@@ -2089,7 +2098,7 @@ local function select_node(nodes, config, parentConfig)
 			end
 		end
 		-- Fifth priority: remarks + Group
-		if not server then
+		if not server and config.currentNode.protocol ~= "_custom" then
 			for index, node in pairs(nodes) do
 				if config.currentNode.remarks then
 					if node.remarks then
@@ -2101,6 +2110,14 @@ local function select_node(nodes, config, parentConfig)
 							break
 						end
 					end
+				end
+			end
+		end
+		if not server and config.currentNode.protocol == "_custom" then
+			for _, node in ipairs(nodes) do
+				if node.type == config.currentNode.type and node.protocol == "_custom" and node.group == config.currentNode.group then
+					server = node[".name"]
+					break
 				end
 			end
 		end
@@ -2209,7 +2226,7 @@ local function update_node(manual)
 				end
 			end
 			local node_type = vv.type
-			if node_type == "Xray" or node_type == "sing-box" then
+			if (node_type == "Xray" or node_type == "sing-box") and vv.protocol ~= "_custom" then
 				-- Node domain resolution for sing-box and Xray.
 				if domain_resolver and domain_resolver ~= "" and domain_resolver ~= "disable" then
 					values.domain_resolver = domain_resolver
@@ -2253,9 +2270,15 @@ local function update_node(manual)
 	end
 	if next(CONFIG) then
 		local nodes = {}
+		nodes_table = {}
 		uci_foreach("nodes", function(node)
 			nodes[#nodes + 1] = node
 		end)
+		for _, node in ipairs(api.get_valid_nodes()) do
+			if node.node_type == "normal" then
+				nodes_table[#nodes_table + 1] = node
+			end
+		end
 
 		for _, config in pairs(CONFIG) do
 			if config.currentNodes and #config.currentNodes > 0 then
@@ -2278,6 +2301,31 @@ local function update_node(manual)
 	return true
 end
 
+local function parse_xray_json(raw)
+	local path = api.trim(luci.sys.exec("mktemp /tmp/passwall2-xray-json.XXXXXX") or "")
+	-- Hardened against mktemp returning an error string, matching util_xray.lua.
+	if not path:match("^/tmp/passwall2%-xray%-json%.[%w]+$") then return nil end
+	local nodes
+	if fs.writefile(path, raw) == #raw then
+		local assets = uci_get("@global_rules[0]", "v2ray_location_asset") or "/usr/share/v2ray/"
+		local core = api.get_app_path("xray")
+		local rc, output = api.exec_call("ucode /usr/share/passwall2/xray_json.uc parse " .. luci.util.shellquote(path) .. " " .. luci.util.shellquote(assets) .. " " .. luci.util.shellquote(core) .. " 2>/dev/null")
+		if rc == 0 then nodes = jsonParse(output) end
+	end
+	fs.unlink(path)
+	return nodes
+end
+
+-- A complete Xray client profile (or an array of them) must bypass the Clash/YAML
+-- converter, because JSON is also valid YAML and would otherwise be discarded.
+local function is_xray_json_document(raw)
+	if not raw or not raw:match("^%s*[%[{]") then return false end
+	local document = jsonParse(raw)
+	if type(document) ~= "table" then return false end
+	if document.outbounds then return true end
+	return type(document[1]) == "table" and document[1].outbounds ~= nil
+end
+
 local function parse_link(raw, add_mode, group, sub_cfg)
 	if raw and #raw > 0 then
 		local cfgid
@@ -2287,8 +2335,19 @@ local function parse_link(raw, add_mode, group, sub_cfg)
 		local keyword_filter = add_mode == "2" and prepare_keyword_filter(sub_cfg)
 		local nodes, szType
 		local node_list = {}
-		-- ssd appear to be in this format, starting with ssd://.
-		if raw:find('ssd://') then
+		if raw:match("^%s*[%[{]") then
+			nodes = has_xray and parse_xray_json(raw) or nil
+			if type(nodes) ~= "table" or #nodes == 0 then
+				log(2, i18n.translatef("Unable to import Xray JSON subscription [%s]. Existing nodes are retained.", group))
+				return {}
+			end
+			szType = "xray-json"
+			for _, node in ipairs(nodes) do
+				node.add_mode = add_mode
+				node.group = group
+			end
+		elseif raw:find('ssd://') then
+			-- ssd appear to be in this format, starting with ssd://.
 			szType = 'ssd'
 			local nEnd = select(2, raw:find('ssd://'))
 			nodes = base64Decode(raw:sub(nEnd + 1, #raw))
@@ -2314,14 +2373,15 @@ local function parse_link(raw, add_mode, group, sub_cfg)
 			end
 		end
 
-		function nodeFilter(node)
+		local function nodeFilter(node)
 			if node then
 				if node.error_msg then
 					log(2, i18n.translatef("Discard node: %s, Reason:", node.remarks) .. " " .. node.error_msg)
 				elseif not node.type then
 					log(2, i18n.translatef("Discard node: %s, Reason:", node.remarks) .. " " .. i18n.translatef("No usable binary was found."))
-				elseif (add_mode == "2" and is_filter_keyword(keyword_filter, node.remarks)) or not node.address or node.remarks == "NULL" or node.address == "127.0.0.1" or
-						(not datatypes.hostname(node.address) and not (api.is_ip(node.address))) then
+				elseif (add_mode == "2" and is_filter_keyword(keyword_filter, node.remarks)) or node.remarks == "NULL" or
+						(node.protocol ~= "_custom" and (not node.address or node.address == "127.0.0.1" or
+						(not datatypes.hostname(node.address) and not (api.is_ip(node.address))))) then
 					log(2, i18n.translatef("Discard filter nodes: %s type node %s", node.type, node.remarks))
 				else
 					tinsert(node_list, node)
@@ -2330,6 +2390,11 @@ local function parse_link(raw, add_mode, group, sub_cfg)
 					get_subscribe_info(cfgid, node.remarks)
 				end
 			end
+		end
+
+		if szType == "xray-json" then
+			for _, node in ipairs(nodes) do nodeFilter(node) end
+			nodes = {}
 		end
 
 		for _, v in ipairs(nodes) do
@@ -2428,7 +2493,9 @@ local execute = function()
 					local raw_data = api.trim(stdout)
 					local auto_dns = value.domain_resolver == nil or value.domain_resolver == ""
 					local resolver
-					raw_data, resolver = parseClashNode(raw_data, remark, auto_dns)
+					if not is_xray_json_document(raw_data) then
+						raw_data, resolver = parseClashNode(raw_data, remark, auto_dns)
+					end
 					if auto_dns and resolver then
 						-- Only enrich this run's sub_cfg; keep the subscription's Auto setting.
 						value.domain_resolver = resolver.domain_resolver
@@ -2448,7 +2515,7 @@ local execute = function()
 					local parsed_nodes = parse_link(raw_data, "2", remark, value)
 					if auto_dns and resolver and resolver.nodes then
 						for _, node in ipairs(parsed_nodes) do
-							local dns = resolver.nodes[node.address:lower():gsub("%.$", "")]
+							local dns = node.address and resolver.nodes[node.address:lower():gsub("%.$", "")]
 							if dns and (node.type == "Xray" or node.type == "sing-box") then
 								node.domain_resolver = dns.domain_resolver
 								node.domain_resolver_dns = dns.domain_resolver_dns
