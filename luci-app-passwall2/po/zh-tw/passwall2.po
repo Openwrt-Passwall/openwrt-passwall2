@@ -764,6 +764,18 @@ msgstr "直連 IP 列表"
 msgid "These had been joined ip addresses will connect directly (not entering the core)."
 msgstr "加入的IP段将直接連接（不進入内核）。"
 
+msgid "Direct User"
+msgstr "直連用戶(UID)"
+
+msgid "The specified users will connect directly (not entering the core)."
+msgstr "指定用戶(UID)将直接連接（不進入内核）。"
+
+msgid "Direct Group"
+msgstr "直連組(GID)"
+
+msgid "The specified groups will connect directly (not entering the core)."
+msgstr "指定組(GID)将直接連接（不進入内核）。"
+
 msgid "Sniffing"
 msgstr "流量嗅探"
 

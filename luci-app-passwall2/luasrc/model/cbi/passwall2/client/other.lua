@@ -2,6 +2,7 @@ local api = require "luci.passwall2.api"
 api.set_default_cbi()
 
 local fs = api.fs
+local sys = api.sys
 local has_singbox = api.finded_com("sing-box")
 local has_xray = api.finded_com("xray")
 
@@ -186,6 +187,22 @@ o.validate = function(self, value)
 		end
 	end
 	return value
+end
+
+local users = api.split(sys.exec('cut -d: -f1 /etc/passwd | grep -E -v "root"') or {}, "\n")
+if #users > 0 then
+	o = s:option(MultiValue, "direct_users", translate("Direct User"), "<font color='red'>" .. translate("The specified users will connect directly (not entering the core).") .. "</font>")
+	for i, v in ipairs(users) do
+		o:value(v)
+	end
+end
+
+local groups = api.split(sys.exec('cut -d: -f1 /etc/group | grep -E -v "root"') or {}, "\n")
+if #groups > 0 then
+	o = s:option(MultiValue, "direct_groups", translate("Direct Group"), "<font color='red'>" .. translate("The specified groups will connect directly (not entering the core).") .. "</font>")
+	for i, v in ipairs(groups) do
+		o:value(v)
+	end
 end
 
 if has_xray then

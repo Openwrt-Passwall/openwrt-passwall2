@@ -772,6 +772,18 @@ msgstr "لیست آی‌پی‌های مستقیم"
 msgid "These had been joined ip addresses will connect directly (not entering the core)."
 msgstr "این آدرس‌های IP که به هم متصل شده‌اند، مستقیماً متصل می‌شوند (و وارد هسته نمی‌شوند)."
 
+msgid "Direct User"
+msgstr "کاربر مستقیم"
+
+msgid "The specified users will connect directly (not entering the core)."
+msgstr "کاربران مشخص‌شده به‌طور مستقیم متصل خواهند شد (بدون ورود به هسته)."
+
+msgid "Direct Group"
+msgstr "گروه دایرکت"
+
+msgid "The specified groups will connect directly (not entering the core)."
+msgstr "آدرس‌های IP گروه‌های مشخص‌شده به‌صورت مستقیم متصل خواهند شد (بدون ورود به هسته)."
+
 msgid "Sniffing"
 msgstr "شنود (Sniffing)"
 

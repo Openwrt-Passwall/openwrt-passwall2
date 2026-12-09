@@ -859,9 +859,16 @@ add_firewall_rule() {
 		done
 	}
 
-	local direct_ipt
+	direct_users=$(config_n_get @global_forwarding[0] direct_users)
+	direct_groups=$(config_n_get @global_forwarding[0] direct_groups)
+
 	for direct_ipt in "$ipt_n" "$ipt_m" "$ip6t_n" "$ip6t_m"; do
-		$direct_ipt -I OUTPUT $(comment "PSW2_DIRECT") -m owner --gid-owner $DIRECT_GID -j RETURN
+		for u in $direct_users; do
+			$direct_ipt -I OUTPUT $(comment "PSW2_DIRECT") -m owner --uid-owner $u -j RETURN
+		done
+		for g in $direct_groups $DIRECT_GID; do
+			$direct_ipt -I OUTPUT $(comment "PSW2_DIRECT") -m owner --gid-owner $g -j RETURN
+		done
 	done
 
 	log_i18n 0 "%s firewall rules load complete!" "iptables"
@@ -953,8 +960,14 @@ gen_include() {
 			$(extract_rules 4 nat)
 			$(extract_rules 4 mangle)
 			EOT
-			$ipt_n -I OUTPUT $(comment "PSW2_DIRECT") -m owner --gid-owner $DIRECT_GID -j RETURN
-			$ipt_m -I OUTPUT $(comment "PSW2_DIRECT") -m owner --gid-owner $DIRECT_GID -j RETURN
+			for direct_ipt in "$ipt_n" "$ipt_m"; do
+				for u in $direct_users; do
+					\$direct_ipt -I OUTPUT $(comment "PSW2_DIRECT") -m owner --uid-owner \$u -j RETURN
+				done
+				for g in $direct_groups $DIRECT_GID; do
+					\$direct_ipt -I OUTPUT $(comment "PSW2_DIRECT") -m owner --gid-owner \$g -j RETURN
+				done
+			done
 
 			[ "$accept_icmp" = "1" ] && \$(${MY_PATH} insert_rule_after "$ipt_n" "PREROUTING" "prerouting_rule" "$(dst $IPSET_DIRECT !) -p icmp -j PSW2")
 			[ -z "${is_tproxy}" ] && \$(${MY_PATH} insert_rule_after "$ipt_n" "PREROUTING" "prerouting_rule" "$(dst $IPSET_DIRECT !) -p tcp -j PSW2")
@@ -972,8 +985,14 @@ gen_include() {
 			$(extract_rules 6 nat)
 			$(extract_rules 6 mangle)
 			EOT
-			$ip6t_n -I OUTPUT $(comment "PSW2_DIRECT") -m owner --gid-owner $DIRECT_GID -j RETURN
-			$ip6t_m -I OUTPUT $(comment "PSW2_DIRECT") -m owner --gid-owner $DIRECT_GID -j RETURN
+			for direct_ipt in "$ip6t_n" "$ip6t_m"; do
+				for u in $direct_users; do
+					\$direct_ipt -I OUTPUT $(comment "PSW2_DIRECT") -m owner --uid-owner \$u -j RETURN
+				done
+				for g in $direct_groups $DIRECT_GID; do
+					\$direct_ipt -I OUTPUT $(comment "PSW2_DIRECT") -m owner --gid-owner \$g -j RETURN
+				done
+			done
 
 			[ "$accept_icmpv6" = "1" ] && $ip6t_n -A PREROUTING $(dst $IPSET_DIRECT6 !) -p ipv6-icmp -j PSW2
 

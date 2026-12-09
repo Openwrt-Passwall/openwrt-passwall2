@@ -773,6 +773,18 @@ msgstr "Список прямых IP-адресов"
 msgid "These had been joined ip addresses will connect directly (not entering the core)."
 msgstr "Эти объединенные IP-адреса будут подключаться напрямую (не входя в ядро ​​сети)."
 
+msgid "Direct User"
+msgstr "Непосредственный пользователь"
+
+msgid "The specified users will connect directly (not entering the core)."
+msgstr "Указанные пользователи будут подключаться напрямую (не проходя через ядро)."
+
+msgid "Direct Group"
+msgstr "Прямая Группа"
+
+msgid "The specified groups will connect directly (not entering the core)."
+msgstr "IP-адреса указанных групп будут подключаться напрямую (не проходя через ядро)."
+
 msgid "Sniffing"
 msgstr "Анализ трафика"
 
