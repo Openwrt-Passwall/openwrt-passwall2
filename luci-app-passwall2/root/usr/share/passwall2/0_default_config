@@ -17,6 +17,20 @@ dns.google.com 8.8.8.8'
 	option log_node '1'
 	option loglevel 'error'
 
+config global_geo
+	option enabled '0'
+	option sync_timezone '1'
+	option force_override '1'
+	option geo_api 'https://ipwho.is/'
+	option update_interval '600'
+	option use_proxy '1'
+	option fail_threshold '3'
+	option ntp_sync '0'
+	option restore_on_stop '1'
+	option store_ip '0'
+	option allow_insecure '0'
+	option debug '0'
+
 config global_haproxy
 	option balancing_enable '0'
 
