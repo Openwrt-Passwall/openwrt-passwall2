@@ -441,6 +441,12 @@ msgstr "تعداد گره‌های ترجیحی"
 msgid "The load balancer selects the optimal number of nodes, and traffic is randomly distributed among them."
 msgstr "توزیع‌کننده بار تعداد بهینه‌ای از گره‌ها را انتخاب می‌کند و ترافیک به طور تصادفی بین آن‌ها توزیع می‌شود."
 
+msgid "Maximum RTT (second)"
+msgstr "حداکثر RTT (ثانیه)"
+
+msgid "The maximum acceptable RTT duration for speed tests."
+msgstr "حداکثر مدت‌زمان قابل‌قبول RTT برای آزمون سرعت."
+
 msgid "Failure Tolerance (%)"
 msgstr "تحمل شکست (%)"
 

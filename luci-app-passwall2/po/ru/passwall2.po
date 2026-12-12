@@ -437,6 +437,12 @@ msgstr "Количество предпочтительных узлов"
 msgid "The load balancer selects the optimal number of nodes, and traffic is randomly distributed among them."
 msgstr "Балансировщик выбирает указанное количество наилучших узлов и распределяет трафик между ними случайным образом."
 
+msgid "Maximum RTT (second)"
+msgstr "Максимальное RTT (секунды)"
+
+msgid "The maximum acceptable RTT duration for speed tests."
+msgstr "Максимально допустимая длительность RTT при проверке скорости."
+
 msgid "Failure Tolerance (%)"
 msgstr "Допуск на отказ (%)"
 
