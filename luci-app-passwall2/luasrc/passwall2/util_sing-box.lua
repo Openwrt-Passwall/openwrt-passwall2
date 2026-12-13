@@ -1955,6 +1955,28 @@ function gen_config(var)
 		for index, value in ipairs(rules) do
 			table.insert(route.rules, rules[index])
 		end
+
+		-- Reject QUIC or UDP/443 traffic when sniffing did not resolve a domain.
+		-- Keep this after user shunt rules and out of DNS rule generation.
+		table.insert(route.rules, {
+			type = "logical",
+			mode = "and",
+			rules = {
+				{
+					type = "logical",
+					mode = "or",
+					rules = {
+						{ network = { "udp" }, port = { 443 } },
+						{ protocol = { "quic" } }
+					}
+				},
+				{
+					domain_regex = { ".+" },
+					invert = true
+				}
+			},
+			action = "reject"
+		})
 	end
 
 	if COMMON.default_outbound_tag then
