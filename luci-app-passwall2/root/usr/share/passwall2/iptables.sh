@@ -642,6 +642,19 @@ update_wan_sets() {
 	) 9>"${LOCK_PATH}/${CONFIG}_update_wan_sets.lock"
 }
 
+update_lan_sets() {
+	[ -z "$(command -v get_lan_devices)" ] && . "$UTILS_PATH"
+
+	(
+		flock -x 9 || exit 1
+
+		local devices=$(get_lan_devices)
+		[ -n "$devices" ] || exit 0
+		get_lan_cidrs 4 $devices | sed "s/^/add $IPSET_DIRECT /" | ipset -! -R
+		get_lan_cidrs 6 $devices | sed "s/^/add $IPSET_DIRECT6 /" | ipset -! -R
+	) 9>"${LOCK_PATH}/${CONFIG}_update_lan_sets.lock"
+}
+
 set_tproxy_sysctl() {
 	# Disable IPv4 rp_filter for TPROXY compatibility.
 	sysctl -w net.ipv4.conf.all.rp_filter=0 >/dev/null 2>&1
@@ -684,24 +697,7 @@ add_firewall_rule() {
 		fi
 	done
 
-	# Ignore special IP ranges
-	local lan_ifname lan_ip
-	lan_ifname=$(uci -q -p /tmp/state get network.lan.ifname)
-	[ -n "$lan_ifname" ] && {
-		lan_ip=$(ip address show $lan_ifname | grep -w "inet" | awk '{print $2}')
-		lan_ip6=$(ip address show $lan_ifname | grep -w "inet6" | awk '{print $2}')
-		#log_i18n 1 "local network segments (%s) direct connection: %s" "IPv4" "${lan_ip}"
-		#log_i18n 1 "local network segments (%s) direct connection: %s" "IPv6" "${lan_ip6}"
-
-		[ -n "$lan_ip" ] && ipset -! -R <<-EOF
-			$(echo $lan_ip | sed -e "s/ /\n/g" | sed -e "s/^/add $IPSET_DIRECT /")
-		EOF
-
-		[ -n "$lan_ip6" ] && ipset -! -R <<-EOF
-			$(echo $lan_ip6 | sed -e "s/ /\n/g" | sed -e "s/^/add $IPSET_DIRECT6 /")
-		EOF
-	}
-
+	update_lan_sets
 	update_wan_sets
 
 	[ -n "$ISP_DNS" ] && {
@@ -1001,6 +997,7 @@ gen_include() {
 		)
 	}
 	cat <<-EOF >> $FWI
+		${MY_PATH} update_lan_sets
 		${__ipt}
 
 		${__ip6t}
@@ -1063,6 +1060,9 @@ filter_direct_node_list)
 	;;
 update_wan_sets)
 	update_wan_sets "$@"
+	;;
+update_lan_sets)
+	update_lan_sets
 	;;
 stop)
 	stop
