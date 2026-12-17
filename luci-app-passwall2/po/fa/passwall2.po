@@ -1615,6 +1615,18 @@ msgstr "همزمانی Mux"
 msgid "XUDP Mux concurrency"
 msgstr "همزمانی XUDP Mux"
 
+msgid "XUDP UDP/443 policy"
+msgstr "سیاست XUDP برای UDP/443"
+
+msgid "Reject"
+msgstr "رد کردن"
+
+msgid "Allow multiplexing"
+msgstr "اجازهٔ چندگانه‌سازی"
+
+msgid "Skip multiplexing"
+msgstr "عبور بدون چندگانه‌سازی"
+
 msgid "Padding"
 msgstr "پدینگ (Padding)"
 

@@ -1616,6 +1616,18 @@ msgstr "Макс. параллельных соединений"
 msgid "XUDP Mux concurrency"
 msgstr "Макс. параллельных соединений XUDP"
 
+msgid "XUDP UDP/443 policy"
+msgstr "Политика XUDP для UDP/443"
+
+msgid "Reject"
+msgstr "Отклонить"
+
+msgid "Allow multiplexing"
+msgstr "Разрешить мультиплексирование"
+
+msgid "Skip multiplexing"
+msgstr "Пропустить без мультиплексирования"
+
 msgid "Padding"
 msgstr "Заполнение"
 
