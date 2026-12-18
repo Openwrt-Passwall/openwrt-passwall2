@@ -24,6 +24,11 @@ unset_lock() {
 	exec 9>&-
 }
 
+# Geo-Spoofing runs outside the service lock and survives app.sh's TMP_PATH cleanup.
+geo_hook() {
+	[ -x "${APP_PATH}/geo_spoof.sh" ] && "${APP_PATH}/geo_spoof.sh" "$@" 9>&-
+}
+
 boot_func() {
 	rm -f ${LOCK_PATH}/${CONFIG}_ready.lock
 	local delay=$(uci -q get ${CONFIG}.@global_delay[0].start_delay || echo 1)
@@ -46,6 +51,7 @@ start() {
 	"$APP_FILE" start "$action" 9>&-
 	local status=$?
 	unset_lock
+	[ "$status" = "0" ] && geo_hook start
 	return "$status"
 }
 
@@ -56,6 +62,7 @@ stop() {
 	"$APP_FILE" stop "$action" 9>&-
 	local status=$?
 	unset_lock
+	geo_hook stop
 	return "$status"
 }
 
@@ -88,6 +95,7 @@ restart() {
 	"$APP_FILE" start "$action" 9>&-
 	local status=$?
 	unset_lock
+	[ "$status" = "0" ] && geo_hook start
 	return "$status"
 }
 

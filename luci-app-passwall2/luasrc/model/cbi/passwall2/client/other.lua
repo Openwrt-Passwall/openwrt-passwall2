@@ -309,4 +309,75 @@ if has_singbox then
 	o.default = 0
 end
 
+-- [[ Geo-Spoofing (Location & Time) ]]--
+s = m:section(NamedSection, "@global_geo[0]", "global_geo",
+	translate("Geo-Spoofing (Location & Time)"),
+	"<font color='red'>" ..
+	translate("Syncs the router timezone/clock and a location file with the proxy exit IP. Note: this cannot change real satellite GPS on client devices; it only removes the IP-geolocation and local-time mismatch.") ..
+	"</font>")
+
+o = s:option(Flag, "enabled", translate("Enable"))
+o.default = 0
+o.rmempty = false
+
+o = s:option(Flag, "sync_timezone", translate("Sync system timezone to exit IP"))
+o.default = 1
+o:depends("enabled", true)
+
+o = s:option(Flag, "force_override", translate("Force override local time"),
+	translate("Overwrite the timezone even if it was set manually."))
+o.default = 1
+o:depends("sync_timezone", true)
+
+o = s:option(Flag, "use_proxy", translate("Query geo API through the proxy"),
+	translate("Recommended: detect the proxy exit location, not the WAN IP."))
+o.default = 1
+o:depends("enabled", true)
+
+o = s:option(Value, "socks_port", translate("SOCKS port for detection"),
+	translate("Leave empty to use the global SOCKS port."))
+o.datatype = "port"
+o:depends("use_proxy", true)
+
+o = s:option(Value, "geo_api", translate("Geo API URL"))
+o.default = "https://ipwho.is/"
+o:value("https://ipwho.is/", "ipwho.is")
+o:value("http://ip-api.com/json/", "ip-api.com")
+o:depends("enabled", true)
+
+o = s:option(Value, "update_interval", translate("Update interval (seconds)"),
+	translate("Seconds between re-detections. 0 = run once at start."))
+o.datatype = "uinteger"
+o.default = "600"
+o:depends("enabled", true)
+
+o = s:option(Value, "fail_threshold", translate("Failure threshold"),
+	translate("After this many consecutive failed detections, keep the last known location and time instead of reverting."))
+o.datatype = "range(1,20)"
+o.default = "3"
+o:depends("enabled", true)
+
+o = s:option(Flag, "ntp_sync", translate("Restart NTP after timezone change"))
+o.default = 0
+o:depends("sync_timezone", true)
+
+o = s:option(Flag, "restore_on_stop", translate("Restore original timezone on stop"),
+	translate("Put the router timezone back when the service stops or Geo-Spoofing is disabled."))
+o.default = 1
+o:depends("enabled", true)
+
+o = s:option(Flag, "store_ip", translate("Store exit IP in location file"),
+	"<font color='red'>" .. translate("Privacy: the exit IP is written to /tmp/passwall2_location.json in plain text. Leave disabled unless you need it.") .. "</font>")
+o.default = 0
+o:depends("enabled", true)
+
+o = s:option(Flag, "allow_insecure", translate("Allow insecure TLS for the Geo API"),
+	"<font color='red'>" .. translate("Skips certificate verification; only for a self-hosted API with a private certificate.") .. "</font>")
+o.default = 0
+o:depends("enabled", true)
+
+o = s:option(Flag, "debug", translate("Debug log"))
+o.default = 0
+o:depends("enabled", true)
+
 return api.return_map(m)
