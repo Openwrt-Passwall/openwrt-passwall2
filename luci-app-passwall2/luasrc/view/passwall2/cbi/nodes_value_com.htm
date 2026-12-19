@@ -368,6 +368,31 @@
 			}
 			widthRules.push(`max-width: ${resolvedMaxW};`);
 
+			// Keep the outer table cell and the rendered selector at the same width on
+			// desktop.  A table-layout:auto row can otherwise shrink the flex label to
+			// its arrow, while an action row can leave the theme's max-width gap between
+			// the selector and Edit/Log links.  The mobile card rules above intentionally
+			// remain the source of truth below this breakpoint.
+			const tableLayoutCSS = [];
+			if (inTableRow) {
+				const hasNodeActions = main.matches(":has(~ .node-actions)");
+				const availableWidth = hasNodeActions ? "calc(100% - 88px)" : "100%";
+				const tableWidthLimit = hasExplicitMaxW ? styleSelect.maxWidth :
+					(!isPercentW && hasExplicitW ? styleSelect.width :
+						hasExplicitMinW ? styleSelect.minWidth : null);
+				const tableWidth = tableWidthLimit ? `min(${availableWidth}, ${tableWidthLimit})` : availableWidth;
+				const tableMinWidth = hasExplicitMinW
+					? (availableWidth === "100%" ? styleSelect.minWidth : `min(${styleSelect.minWidth}, ${availableWidth})`)
+					: (tableWidthLimit ? `min(220px, ${tableWidthLimit})` :
+						availableWidth === "100%" ? "220px" : `min(220px, ${availableWidth})`);
+				tableLayoutCSS.push(
+					"@media screen and (min-width: 1153px) {",
+					`#${CSS.escape(cbid + ".v-main")} { width: ${tableWidth}; min-width: ${tableMinWidth}; max-width: ${tableWidth}; }`,
+					`#${CSS.escape(cbid + ".display")} { width: 100%; min-width: ${tableMinWidth}; max-width: 100%; }`,
+					"}"
+				);
+			}
+
 			const colors = v_getNodeSelectorColors(hiddenRef);
 			const panelRadius = styleSelect.borderRadius;
 			const panelBorderColor = (styleSelect.borderTopStyle !== "none" && styleSelect.borderTopColor) ? styleSelect.borderTopColor : "rgba(127, 127, 127, 0.35)";
@@ -378,7 +403,7 @@
 			const selectStyleCSS = [`#${CSS.escape(cbid + ".display")} {`, v_style2Css(styleSelect, styleNames), widthRules.join(" "), v_style2Css(styleSelect, ["backgroundColor"]), `padding-right: ${styleSelect.paddingLeft} !important;`, "}"]
 			const optionStyleCSS = [`#${CSS.escape(cbid + ".panel")}  {`, v_style2Css(styleOption, optionStyleNames), `background-color: ${optionColor};`, `color: ${colors.color};`, `border-color: ${panelBorderColor};`, `border-radius: ${panelRadius};`, `color-scheme: ${styleSelect.colorScheme};`, `--v-selected-background: ${colors.selectedBackground};`, `--v-selected-color: ${colors.selectedColor};`, `--v-hover-background: ${titleColor};`, `}`, `#${CSS.escape(cbid + ".panel")} .v-dropdown-search, #${CSS.escape(cbid + ".panel")} .v-dropdown-custom { border-color: ${panelBorderColor}; }`]
 			const titleStyleCSS = [`#${CSS.escape(cbid + ".panel")} .v-group-title  {`, `background-color: ${titleColor} !important;`, `color: ${colors.color};`, "}"]
-			styleNode.textContent = [].concat(mainStyleCSS, selectStyleCSS, optionStyleCSS, titleStyleCSS).join("\n")
+			styleNode.textContent = [].concat(mainStyleCSS, selectStyleCSS, tableLayoutCSS, optionStyleCSS, titleStyleCSS).join("\n")
 		}
 	}
 
