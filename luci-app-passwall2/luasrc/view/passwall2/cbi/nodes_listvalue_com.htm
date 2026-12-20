@@ -141,37 +141,16 @@
 	text-overflow: ellipsis;
 	text-align: left !important;
 }
-.cbi-section-table-row .lv-dropdown-container:has(~ .shunt-node-placeholder) {
-	max-width: calc(100% - 52px);
+.cbi-section-table-row .td[data-widget="nodes_listvalue"] > div {
+	display: flex;
+	align-items: center;
+	min-width: 0;
 }
-.cbi-section-table-row .lv-dropdown-container:has(~ .node-actions) {
-	max-width: calc(100% - 88px);
-}
-@media screen and (max-width: 1152px) {
-	.cbi-section-table-row .lv-dropdown-container {
-		display: inline-block;
-		width: 100%;
-		min-width: 0;
-		max-width: 100%;
-		white-space: normal;
-	}
-
-	.cbi-section-table-row .lv-dropdown-container:has(~ .shunt-node-placeholder) {
-		width: calc(100% - 52px);
-		max-width: calc(100% - 52px);
-	}
-
-	.cbi-section-table-row .lv-dropdown-container:has(~ .node-actions) {
-		width: calc(100% - 88px);
-		max-width: calc(100% - 88px);
-	}
-
-	/* Override fixed/min widths copied from the theme inside responsive table cards while preserving theme max-width caps. */
-	.cbi-section-table-row .lv-dropdown-display.cbi-input-select {
-		width: 100% !important;
-		min-width: 0 !important;
-		max-width: 100%;
-	}
+.cbi-section-table-row .lv-dropdown-container {
+	/* 为自动布局的表格提供首选宽度，单元格较窄时允许控件收缩，避免溢出。 */
+	flex: 1 1 auto;
+	width: 220px;
+	min-width: 0;
 }
 </style>
 
@@ -358,50 +337,28 @@
 			const optionStyleNames = ["color", "padding", "lineHeight"]
 			const mainRules = [];
 			const widthRules = [];
-			if (hasExplicitW) {
-				widthRules.push(`width: ${styleSelect.width};`);
-				if (isPercentW) {
-					mainRules.push(`width: ${styleSelect.width};`);
+			if (inTableRow) {
+				// 按主题限制外层容器的宽度，让选择框填满容器。
+				let limit = resolvedMaxW;
+				if (!hasExplicitMaxW) {
+					if (hasExplicitW && !isPercentW) limit = styleSelect.width;
+					else if (hasExplicitMinW) limit = styleSelect.minWidth;
 				}
-			} else if (hasExplicitMinW) {
-				widthRules.push(`width: ${styleSelect.minWidth};`);
-			}
-			if (inTableRow) {
-				widthRules.push("min-width: 0;");
-			} else if (hasExplicitMinW) {
-				widthRules.push(`min-width: ${styleSelect.minWidth};`);
-			} else if (hasExplicitW) {
-				widthRules.push("min-width: 0;");
+				mainRules.push(`max-width: ${limit};`);
+				widthRules.push("width: 100%; min-width: 0; max-width: 100%;");
 			} else {
-				widthRules.push("min-width: 220px;");
-			}
-			widthRules.push(`max-width: ${resolvedMaxW};`);
-
-			// Keep the outer table cell and the rendered selector at the same width on
-			// desktop.  A table-layout:auto row can otherwise shrink the flex label to
-			// its arrow, while an action row can leave the theme's max-width gap between
-			// the selector and Edit/Log links.  The mobile card rules above intentionally
-			// remain the source of truth below this breakpoint.
-			const tableLayoutCSS = [];
-			if (inTableRow) {
-				const hasNodeActions = main.matches(":has(~ .node-actions)");
-				const hasShuntPlaceholder = main.matches(":has(~ .shunt-node-placeholder)");
-				const availableWidth = hasNodeActions ? "calc(100% - 88px)" :
-					hasShuntPlaceholder ? "calc(100% - 52px)" : "100%";
-				const tableWidthLimit = hasExplicitMaxW ? styleSelect.maxWidth :
-					(!isPercentW && hasExplicitW ? styleSelect.width :
-						hasExplicitMinW ? styleSelect.minWidth : null);
-				const tableWidth = tableWidthLimit ? `min(${availableWidth}, ${tableWidthLimit})` : availableWidth;
-				const tableMinWidth = hasExplicitMinW
-					? (availableWidth === "100%" ? styleSelect.minWidth : `min(${styleSelect.minWidth}, ${availableWidth})`)
-					: (tableWidthLimit ? `min(220px, ${tableWidthLimit})` :
-						availableWidth === "100%" ? "220px" : `min(220px, ${availableWidth})`);
-				tableLayoutCSS.push(
-					"@media screen and (min-width: 1153px) {",
-					`#${CSS.escape(cbid + ".main")} { width: ${tableWidth}; min-width: ${tableMinWidth}; max-width: ${tableWidth}; }`,
-					`#${CSS.escape(cbid + ".display")} { width: 100%; min-width: ${tableMinWidth}; max-width: 100%; }`,
-					"}"
-				);
+				if (hasExplicitW) {
+					widthRules.push(`width: ${styleSelect.width};`);
+					if (isPercentW) mainRules.push(`width: ${styleSelect.width};`);
+				} else if (hasExplicitMinW) {
+					widthRules.push(`width: ${styleSelect.minWidth};`);
+				}
+				if (hasExplicitMinW) {
+					widthRules.push(`min-width: ${styleSelect.minWidth};`);
+				} else {
+					widthRules.push(hasExplicitW ? "min-width: 0;" : "min-width: 220px;");
+				}
+				widthRules.push(`max-width: ${resolvedMaxW};`);
 			}
 
 			const colors = lv_getNodeSelectorColors(hiddenSelect);
@@ -410,14 +367,11 @@
 			const optionColor = colors.backgroundColor;
 			const titleColor = lv_getColorSchema(optionColor) === "light" ? lv_darker(optionColor, 30) : lv_lighter(optionColor, 30)
 			const mainStyleCSS = mainRules.length ? [`#${CSS.escape(cbid + ".main")} {`, mainRules.join(" "), "}"] : [];
-			const actionCapCSS = (!inTableRow && isPercentW)
-				? [`@media screen and (min-width: 601px) { #${CSS.escape(cbid + ".display")}:has(~ .node-actions) { max-width: ${hasExplicitMaxW ? `min(calc(100% - 76px), ${styleSelect.maxWidth})` : "calc(100% - 76px)"}; } }`]
-				: [];
 			// 自带箭头已占据布局空间，右内边距使用主题的左内边距
 			const selectStyleCSS = [`#${CSS.escape(cbid + ".display")} {`, lv_style2Css(styleSelect, styleNames), widthRules.join(" "), lv_style2Css(styleSelect, ["backgroundColor"]), `padding-right: ${styleSelect.paddingLeft} !important;`, "}"]
 			const optionStyleCSS = [`#${CSS.escape(cbid + ".panel")}  {`, lv_style2Css(styleOption, optionStyleNames), `background-color: ${optionColor};`, `color: ${colors.color};`, `border-color: ${panelBorderColor};`, `border-radius: ${panelRadius};`, `color-scheme: ${styleSelect.colorScheme};`, `--lv-selected-background: ${colors.selectedBackground};`, `--lv-selected-color: ${colors.selectedColor};`, `--lv-hover-background: ${titleColor};`, `}`, `#${CSS.escape(cbid + ".panel")} .lv-dropdown-search { border-color: ${panelBorderColor}; }`]
 			const titleStyleCSS = [`#${CSS.escape(cbid + ".panel")} .lv-group-title  {`, `background-color: ${titleColor} !important;`, `color: ${colors.color};`, "}"]
-			styleNode.textContent = [].concat(mainStyleCSS, selectStyleCSS, actionCapCSS, tableLayoutCSS, optionStyleCSS, titleStyleCSS).join("\n")
+			styleNode.textContent = [].concat(mainStyleCSS, selectStyleCSS, optionStyleCSS, titleStyleCSS).join("\n")
 		}
 	}
 
