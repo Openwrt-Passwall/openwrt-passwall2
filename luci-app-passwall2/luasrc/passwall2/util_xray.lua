@@ -160,6 +160,8 @@ function gen_outbound(flag, node, tag, proxy_table)
 		end
 
 		node.address = (node.address or ""):lower()
+		local node_domains, download_sockopt = {}
+		if api.datatypes.hostname(node.address) and not api.is_ip(node.address) then table.insert(node_domains, node.address) end
 
 		result = {
 			_id = node_id,
@@ -287,15 +289,21 @@ function gen_outbound(flag, node, tag, proxy_table)
 						if node.xhttp_extra then
 							local ok, parsed = pcall(jsonc.parse, api.base64Decode(node.xhttp_extra))
 							if ok and type(parsed) == "table" then
-								extra = parsed.extra or parsed
+								extra = parsed.extra or parsed.Extra or parsed
 							end
 						end
-						-- The download channel does not inherit the upload sockopt; set DNS strategy and the loop prevention mark.
-						if type(extra.downloadSettings) == "table" then
-							local sockopt = extra.downloadSettings.sockopt or {}
-							sockopt.domainStrategy = sockopt.domainStrategy or node.domain_strategy or "UseIP"
-							sockopt.mark = sockopt.mark or 255
-							extra.downloadSettings.sockopt = sockopt
+						local download = extra.downloadSettings or extra.DownloadSettings
+						if type(download) == "table" then
+							local sockopt = download.sockopt or download.Sockopt or {}
+							if not download.Sockopt then download.sockopt = sockopt end
+							if not (sockopt.mark or sockopt.Mark) then sockopt.mark = 255 end
+							local strategy = sockopt.domainStrategy or sockopt.DomainStrategy
+							local address = download.address or download.Address
+							if type(address) == "string" and api.datatypes.hostname(address) and not api.is_ip(address)
+								and (not strategy or (strategy ~= "" and strategy:lower() ~= "asis")) then
+								table.insert(node_domains, address:lower())
+								if not strategy then download_sockopt = sockopt end
+							end
 						end
 						-- Handling User-Agent
 						if node.user_agent and node.user_agent ~= "" then
@@ -522,14 +530,9 @@ function gen_outbound(flag, node, tag, proxy_table)
 			end
 		end
 
-		local node_domains = {}
-		for _, address in ipairs({node.address, node.transport == "xhttp" and node.download_address or nil}) do
-			address = address:lower()
-			if api.datatypes.hostname(address) then table.insert(node_domains, address) end
-		end
-		if #node_domains > 0 and node.domain_resolver and (node.domain_resolver_dns or node.domain_resolver_dns_https) then
+		local dns_proto = node.domain_resolver
+		if #node_domains > 0 and dns_proto and dns_proto ~= "" and (node.domain_resolver_dns or node.domain_resolver_dns_https) then
 			local dns_tag = node_id .. "_dns"
-			local dns_proto = node.domain_resolver
 			local config_address
 			local config_port
 			if dns_proto == "https" then
@@ -558,6 +561,15 @@ function gen_outbound(flag, node, tag, proxy_table)
 				config_address = server_address
 				if dns_proto == "tcp" then
 					config_address = dns_proto .. "://" .. server_address .. ":" .. config_port
+				end
+			end
+			if not config_address or config_address == "" then return result end
+			-- With node-specific DNS, inherit the upload settings unless the download specifies its own DNS strategy.
+			if download_sockopt then
+				local upload = result.streamSettings.sockopt
+				download_sockopt.domainStrategy = upload.domainStrategy ~= "" and upload.domainStrategy or "UseIP"
+				if upload.happyEyeballs and not (download_sockopt.happyEyeballs or download_sockopt.HappyEyeballs) then
+					download_sockopt.happyEyeballs = api.clone(upload.happyEyeballs)
 				end
 			end
 			GLOBAL.DNS_SERVER[node_id] = {
