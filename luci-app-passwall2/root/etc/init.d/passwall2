@@ -24,7 +24,7 @@ unset_lock() {
 	exec 9>&-
 }
 
-# Geo-Spoofing runs outside the service lock and survives app.sh's TMP_PATH cleanup.
+# Serialize lifecycle changes. The worker must not inherit the service lock.
 geo_hook() {
 	[ -x "${APP_PATH}/geo_spoof.sh" ] && "${APP_PATH}/geo_spoof.sh" "$@" 9>&-
 }
@@ -50,8 +50,8 @@ start() {
 	set_lock || { log_i18n 0 "The script is already running, do not run it again. Exit."; return 0; }
 	"$APP_FILE" start "$action" 9>&-
 	local status=$?
+	if [ "$status" = "0" ]; then geo_hook start; else geo_hook stop; fi
 	unset_lock
-	[ "$status" = "0" ] && geo_hook start
 	return "$status"
 }
 
@@ -61,8 +61,8 @@ stop() {
 	set_lock_wait || { log_i18n 0 "Unable to acquire the stop lock. Exiting."; return 1; }
 	"$APP_FILE" stop "$action" 9>&-
 	local status=$?
-	unset_lock
 	geo_hook stop
+	unset_lock
 	return "$status"
 }
 
@@ -91,11 +91,12 @@ restart() {
 		unset_lock
 		return 1
 	fi
+	geo_hook pause
 	"$APP_FILE" stop "$action" 9>&-
 	"$APP_FILE" start "$action" 9>&-
 	local status=$?
+	if [ "$status" = "0" ]; then geo_hook start; else geo_hook stop; fi
 	unset_lock
-	[ "$status" = "0" ] && geo_hook start
 	return "$status"
 }
 

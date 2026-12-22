@@ -15,16 +15,20 @@ geo_get() { config_n_get @global_geo[0] "$1" "$2"; }
 geo_log() { log 0 "[GeoSpoof] $*"; }
 geo_dbg() { [ "$(geo_get debug 0)" = "1" ] && log 0 "[GeoSpoof][dbg] $*"; }
 
-mkdir -p "$GEO_STATE_DIR" 2>/dev/null
+umask 077
+[ ! -L "$GEO_STATE_DIR" ] && mkdir -p "$GEO_STATE_DIR" && chmod 700 "$GEO_STATE_DIR" || exit 1
 
 geo_var_get() { cat "${GEO_STATE_DIR}/var_$1" 2>/dev/null; }
 geo_var_set() { if [ -n "$2" ]; then echo "$2" > "${GEO_STATE_DIR}/var_$1"; else rm -f "${GEO_STATE_DIR}/var_$1"; fi; }
 
 # ---------------------------------------------------------------- validation
-is_number() { echo "$1" | grep -Eq '^-?[0-9]+(\.[0-9]+)?$'; }
+is_number() {
+	case "$1" in ""|*[!0-9.-]*) return 1 ;; esac
+	printf '%s\n' "$1" | grep -Eq '^-?(0|[1-9][0-9]*)(\.[0-9]+)?$'
+}
 valid_lat() { is_number "$1" && awk -v v="$1" 'BEGIN{exit !(v>=-90  && v<=90 )}'; }
 valid_lon() { is_number "$1" && awk -v v="$1" 'BEGIN{exit !(v>=-180 && v<=180)}'; }
-valid_cc()  { echo "$1" | grep -Eq '^[A-Za-z]{2}$'; }
+valid_cc() { case "$1" in [A-Za-z][A-Za-z]) return 0 ;; *) return 1 ;; esac; }
 valid_zone() {
 	case "$1" in
 		""|*[!A-Za-z0-9_/+-]*) return 1 ;;
@@ -47,7 +51,8 @@ geo_builtin_tz() {
 		Asia/Dubai|Asia/Muscat|Asia/Baku|Asia/Tbilisi) echo "<+04>-4" ;;
 		Asia/Karachi) echo "PKT-5" ;;
 		Asia/Kolkata|Asia/Calcutta) echo "IST-5:30" ;;
-		Asia/Dhaka|Asia/Almaty) echo "<+06>-6" ;;
+		Asia/Almaty) echo "<+05>-5" ;;
+		Asia/Dhaka) echo "<+06>-6" ;;
 		Asia/Bangkok|Asia/Ho_Chi_Minh|Asia/Jakarta) echo "<+07>-7" ;;
 		Asia/Shanghai|Asia/Hong_Kong|Asia/Singapore|Asia/Taipei|Asia/Kuala_Lumpur|Asia/Manila) echo "<+08>-8" ;;
 		Asia/Tokyo|Asia/Seoul) echo "JST-9" ;;
@@ -75,27 +80,48 @@ iana_to_posix() {
 	if command -v ubus >/dev/null 2>&1; then
 		tz=$(ubus call luci getTimezones 2>/dev/null | jsonfilter -e "@[\"${zone}\"].tzstring" 2>/dev/null)
 	fi
-	[ -z "$tz" ] && [ -f "/usr/share/zoneinfo/${safe}" ] && tz="__ZONEINFO__"
 	[ -z "$tz" ] && tz=$(geo_builtin_tz "$zone")
+	[ -z "$tz" ] && [ -f "/usr/share/zoneinfo/${safe}" ] && tz="__ZONEINFO__"
 	echo "$tz"
 }
 
 # --------------------------------------------------------- backup / restore
 geo_backup_tz() {
-	[ -f "$GEO_BACKUP_FILE" ] && return 0
+	[ -s "$GEO_BACKUP_FILE" ] && return 0
 	local z t
 	z=$(uci -q get system.@system[0].zonename)
 	t=$(uci -q get system.@system[0].timezone)
-	( umask 077; { echo "O_ZONENAME='${z}'"; echo "O_TIMEZONE='${t}'"; } > "$GEO_BACKUP_FILE" )
+	# Preserve the old format but never evaluate UCI values as shell code.
+	case "$z$t" in *"
+"*) return 1 ;; esac
+	local tmp
+	tmp=$(mktemp "${GEO_BACKUP_FILE}.XXXXXX") || return 1
+	printf "O_ZONENAME='%s'\nO_TIMEZONE='%s'\n" "$z" "$t" > "$tmp" &&
+		mv -f "$tmp" "$GEO_BACKUP_FILE" || { rm -f "$tmp"; return 1; }
 	geo_log "$(i18n "Saved original timezone: %s" "${z:-UTC}")"
 }
 
 geo_restore_tz() {
 	[ -f "$GEO_BACKUP_FILE" ] || return 0
-	. "$GEO_BACKUP_FILE"
-	uci -q set system.@system[0].zonename="${O_ZONENAME:-UTC}"
-	uci -q set system.@system[0].timezone="${O_TIMEZONE:-UTC0}"
-	uci -q commit system
+	local applied current
+	applied=$(geo_var_get geo_applied_zone)
+	current=$(uci -q get system.@system[0].zonename)
+	if [ "$(geo_get force_override 1)" != "1" ] && [ -n "$applied" ] && [ "$current" != "$applied" ]; then
+		# A manual change supersedes the saved timezone.
+		rm -f "$GEO_BACKUP_FILE"
+		geo_var_set geo_applied_zone ""
+		return 0
+	fi
+	local O_ZONENAME O_TIMEZONE
+	{
+		IFS= read -r O_ZONENAME && IFS= read -r O_TIMEZONE || return 1
+	} < "$GEO_BACKUP_FILE"
+	case "$O_ZONENAME" in "O_ZONENAME='"*"'") O_ZONENAME=${O_ZONENAME#*=}; O_ZONENAME=${O_ZONENAME#?}; O_ZONENAME=${O_ZONENAME%?} ;; *) return 1 ;; esac
+	case "$O_TIMEZONE" in "O_TIMEZONE='"*"'") O_TIMEZONE=${O_TIMEZONE#*=}; O_TIMEZONE=${O_TIMEZONE#?}; O_TIMEZONE=${O_TIMEZONE%?} ;; *) return 1 ;; esac
+	case "$O_ZONENAME" in /*|*..*) return 1 ;; esac
+	uci -q set system.@system[0].zonename="${O_ZONENAME:-UTC}" &&
+		uci -q set system.@system[0].timezone="${O_TIMEZONE:-UTC0}" &&
+		uci -q commit system || return 1
 	local safe
 	safe=$(echo "${O_ZONENAME:-UTC}" | tr ' ' '_')
 	if [ -f "/usr/share/zoneinfo/${safe}" ]; then
@@ -104,7 +130,7 @@ geo_restore_tz() {
 		rm -f /tmp/localtime
 	fi
 	echo "${O_TIMEZONE:-UTC0}" > /tmp/TZ
-	/etc/init.d/system reload >/dev/null 2>&1
+	/etc/init.d/system reload >/dev/null 2>&1 || return 1
 	hwclock -u --systz >/dev/null 2>&1
 	rm -f "$GEO_BACKUP_FILE" "$GEO_LOCATION_FILE"
 	geo_var_set geo_applied_zone ""
@@ -122,10 +148,13 @@ geo_apply_tz() {
 	cur_zone=$(uci -q get system.@system[0].zonename)
 	force=$(geo_get force_override 1)
 	applied=$(geo_var_get geo_applied_zone)
-	[ "$force" != "1" ] && [ "$cur_zone" = "$zone" ] && return 0
+	if [ "$force" != "1" ]; then
+		[ "$cur_zone" = "$zone" ] && return 0
+		[ -n "$applied" ] && [ "$cur_zone" != "$applied" ] && return 0
+	fi
 	[ "$applied" = "$zone" ] && [ "$cur_zone" = "$zone" ] && return 0
 
-	geo_backup_tz
+	geo_backup_tz || return 1
 	safe=$(echo "$zone" | tr ' ' '_')
 
 	local snap_zone snap_tzs snap_localtime="" snap_TZ=""
@@ -157,7 +186,7 @@ geo_apply_tz() {
 		echo "$tz" > /tmp/TZ
 		rm -f /tmp/localtime
 	fi
-	/etc/init.d/system reload >/dev/null 2>&1
+	/etc/init.d/system reload >/dev/null 2>&1 || { _geo_rollback; return 1; }
 
 	[ "$(uci -q get system.@system[0].zonename)" = "$zone" ] || { _geo_rollback; return 1; }
 
@@ -178,38 +207,48 @@ geo_socks_port() {
 }
 
 geo_detect() {
-	local api use_proxy port args
+	local api use_proxy port
 	api=$(geo_get geo_api "https://ipwho.is/")
 	use_proxy=$(geo_get use_proxy 1)
 	port=$(geo_socks_port)
-	args="-s -m 15 -A Mozilla/5.0 -H Accept:application/json"
-	[ "$use_proxy" = "1" ] && args="$args -x socks5h://127.0.0.1:${port}"
-	[ "$(geo_get allow_insecure 0)" = "1" ] && args="$args -k"
-	curl $args "$api" 2>/dev/null
+	case "$api" in https://*|http://*) ;; *) return 1 ;; esac
+	set -- -fsS -m 15 -A Mozilla/5.0 -H Accept:application/json
+	if [ "$use_proxy" = "1" ]; then
+		case "$port" in ""|*[!0-9]*) return 1 ;; esac
+		[ "$port" -gt 0 ] && [ "$port" -le 65535 ] || return 1
+		set -- "$@" --noproxy "" -x "socks5h://127.0.0.1:$port"
+	fi
+	[ "$(geo_get allow_insecure 0)" = "1" ] && set -- "$@" -k
+	curl "$@" -- "$api" 2>/dev/null
 }
 
 geo_parse() {
 	local resp="$1" zone lat lon cc ip
-	zone=$(echo "$resp" | jsonfilter -e '@.timezone.id' 2>/dev/null)
-	[ -z "$zone" ] && zone=$(echo "$resp" | jsonfilter -e '@.timezone' 2>/dev/null)
-	lat=$(echo "$resp" | jsonfilter -e '@.latitude' 2>/dev/null)
-	[ -z "$lat" ] && lat=$(echo "$resp" | jsonfilter -e '@.lat' 2>/dev/null)
-	lon=$(echo "$resp" | jsonfilter -e '@.longitude' 2>/dev/null)
-	[ -z "$lon" ] && lon=$(echo "$resp" | jsonfilter -e '@.lon' 2>/dev/null)
-	cc=$(echo "$resp" | jsonfilter -e '@.country_code' 2>/dev/null)
-	[ -z "$cc" ] && cc=$(echo "$resp" | jsonfilter -e '@.countryCode' 2>/dev/null)
-	ip=$(echo "$resp" | jsonfilter -e '@.ip' 2>/dev/null)
-	[ -z "$ip" ] && ip=$(echo "$resp" | jsonfilter -e '@.query' 2>/dev/null)
-	echo "${zone}|${lat}|${lon}|${cc}|${ip}"
+	zone=$(printf '%s' "$resp" | jsonfilter -e '@.timezone.id' 2>/dev/null)
+	[ -z "$zone" ] && zone=$(printf '%s' "$resp" | jsonfilter -e '@.timezone' 2>/dev/null)
+	lat=$(printf '%s' "$resp" | jsonfilter -e '@.latitude' 2>/dev/null)
+	[ -z "$lat" ] && lat=$(printf '%s' "$resp" | jsonfilter -e '@.lat' 2>/dev/null)
+	lon=$(printf '%s' "$resp" | jsonfilter -e '@.longitude' 2>/dev/null)
+	[ -z "$lon" ] && lon=$(printf '%s' "$resp" | jsonfilter -e '@.lon' 2>/dev/null)
+	cc=$(printf '%s' "$resp" | jsonfilter -e '@.country_code' 2>/dev/null)
+	[ -z "$cc" ] && cc=$(printf '%s' "$resp" | jsonfilter -e '@.countryCode' 2>/dev/null)
+	ip=$(printf '%s' "$resp" | jsonfilter -e '@.ip' 2>/dev/null)
+	[ -z "$ip" ] && ip=$(printf '%s' "$resp" | jsonfilter -e '@.query' 2>/dev/null)
+	case "$zone$lat$lon$cc$ip" in *"|"*|*"
+"*) return 1 ;; esac
+	printf '%s|%s|%s|%s|%s\n' "$zone" "$lat" "$lon" "$cc" "$ip"
 }
 
 geo_write_location() {
 	local zone="$1" lat="$2" lon="$3" cc="$4" ip="$5" ipout="$5"
 	[ "$(geo_get store_ip 0)" = "1" ] || ipout=""
-	( umask 022; cat > "$GEO_LOCATION_FILE" <<EOF
+	case "$ipout" in *[!0-9a-fA-F.:]*) ipout="" ;; esac
+	local tmp
+	tmp=$(mktemp "${GEO_LOCATION_FILE}.XXXXXX") || return 1
+	cat > "$tmp" <<EOF
 {"ip":"${ipout}","country_code":"${cc}","timezone":"${zone}","latitude":${lat},"longitude":${lon},"updated":$(date +%s)}
 EOF
-	)
+	[ "$?" = 0 ] && mv -f "$tmp" "$GEO_LOCATION_FILE" || { rm -f "$tmp"; return 1; }
 	cp -f "$GEO_LOCATION_FILE" "$GEO_LASTGOOD_FILE" 2>/dev/null
 	geo_var_set geo_current_zone "${zone}"
 	geo_var_set geo_current_latlon "${lat},${lon}"
@@ -234,26 +273,26 @@ geo_fail() {
 
 geo_run_once() {
 	local resp parsed zone lat lon cc ip ok
-	resp=$(geo_detect)
+	resp=$(geo_detect) || { geo_fail "request failed"; return 1; }
 	[ -z "$resp" ] && { geo_fail "no response"; return 1; }
-	ok=$(echo "$resp" | jsonfilter -e '@.success' 2>/dev/null)
+	ok=$(printf '%s' "$resp" | jsonfilter -e '@.success' 2>/dev/null)
 	[ "$ok" = "false" ] && { geo_fail "api error"; return 1; }
 
-	parsed=$(geo_parse "$resp")
-	zone=$(echo "$parsed" | cut -d'|' -f1)
-	lat=$(echo  "$parsed" | cut -d'|' -f2)
-	lon=$(echo  "$parsed" | cut -d'|' -f3)
-	cc=$(echo   "$parsed" | cut -d'|' -f4)
-	ip=$(echo   "$parsed" | cut -d'|' -f5)
+	parsed=$(geo_parse "$resp") || { geo_fail "invalid fields"; return 1; }
+	IFS='|' read -r zone lat lon cc ip <<EOF
+$parsed
+EOF
 
 	valid_zone "$zone" || { geo_fail "bad zone"; return 1; }
 	valid_lat  "$lat"  || { geo_fail "bad lat";  return 1; }
 	valid_lon  "$lon"  || { geo_fail "bad lon";  return 1; }
 	valid_cc   "$cc"   || cc=""
 
+	if [ "$(geo_get sync_timezone 1)" = "1" ]; then
+		geo_apply_tz "$zone" || { geo_fail "timezone update"; return 1; }
+	fi
+	geo_write_location "$zone" "$lat" "$lon" "$cc" "$ip" || { geo_fail "location write"; return 1; }
 	geo_var_set geo_fail_count 0
-	geo_write_location "$zone" "$lat" "$lon" "$cc" "$ip"
-	[ "$(geo_get sync_timezone 1)" = "1" ] && geo_apply_tz "$zone"
 
 	if [ "$(geo_get store_ip 0)" = "1" ]; then
 		geo_log "$(i18n "Exit %s -> %s (%s,%s) %s" "$ip" "$zone" "$lat" "$lon" "$cc")"
@@ -267,6 +306,7 @@ geo_run_once() {
 geo_loop() {
 	local interval
 	interval=$(geo_get update_interval 600)
+	case "$interval" in ""|*[!0-9]*) interval=600 ;; esac
 	sleep 8
 	while [ "$(geo_get enabled 0)" = "1" ]; do
 		geo_run_once
@@ -280,7 +320,12 @@ geo_kill_loop() {
 	local pid
 	[ -f "$GEO_PID_FILE" ] && {
 		pid=$(cat "$GEO_PID_FILE")
-		[ -n "$pid" ] && kill -9 "$pid" 2>/dev/null
+		case "$pid" in
+			""|*[!0-9]*) ;;
+			*) if [ "$pid" -gt 1 ] && tr '\000' '\n' < "/proc/$pid/cmdline" 2>/dev/null | grep -Fxq "$0"; then
+				kill "$pid" 2>/dev/null
+			fi ;;
+		esac
 	}
 	rm -f "$GEO_PID_FILE"
 }
@@ -290,19 +335,35 @@ case "$1" in
 		geo_kill_loop
 		if [ "$(geo_get enabled 0)" != "1" ]; then
 			# Disabled (possibly just now): undo a previously applied timezone.
-			[ "$(geo_get restore_on_stop 1)" = "1" ] && geo_restore_tz
+			if [ "$(geo_get restore_on_stop 1)" = "1" ]; then geo_restore_tz || exit 1; fi
+			rm -f "$GEO_LOCATION_FILE" "$GEO_LASTGOOD_FILE"
 			exit 0
 		fi
+		if [ "$(geo_get sync_timezone 1)" != "1" ] && [ "$(geo_get restore_on_stop 1)" = "1" ]; then
+			geo_restore_tz || exit 1
+		fi
+		if [ "$(geo_get store_ip 0)" != "1" ]; then
+			if grep -q '"ip":"[^"]' "$GEO_LOCATION_FILE" 2>/dev/null; then
+				rm -f "$GEO_LOCATION_FILE" "$GEO_LASTGOOD_FILE"
+			fi
+		fi
 		geo_var_set geo_fail_count 0
-		geo_loop </dev/null >/dev/null 2>&1 &
+		"$0" worker </dev/null >/dev/null 2>&1 &
 		echo $! > "$GEO_PID_FILE"
+		;;
+	worker)
+		geo_loop
+		;;
+	pause)
+		geo_kill_loop
 		;;
 	once)
 		geo_run_once
 		;;
 	stop)
 		geo_kill_loop
-		[ "$(geo_get restore_on_stop 1)" = "1" ] && geo_restore_tz
+		if [ "$(geo_get restore_on_stop 1)" = "1" ]; then geo_restore_tz || exit 1; fi
+		rm -f "$GEO_LOCATION_FILE" "$GEO_LASTGOOD_FILE"
 		;;
 	status)
 		cat "$GEO_LOCATION_FILE" 2>/dev/null || echo "{}"
