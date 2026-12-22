@@ -87,7 +87,7 @@ function gen_outbound(flag, node, tag, proxy_table)
 					if tag and node_id and not tag:find(node_id) then
 						config_file = string.format("nodesocks_%s_%s_%s.json", tag, node_id, new_port)
 					end
-					sys.call(string.format('/usr/share/passwall2/app.sh run_socks "%s"> /dev/null',
+					local status = sys.call(string.format('/usr/share/passwall2/app.sh run_socks "%s"> /dev/null',
 						string.format("flag=%s node=%s bind=%s socks_port=%s config_file=%s relay_port=%s",
 							new_port, --flag
 							node_id, --node
@@ -98,6 +98,9 @@ function gen_outbound(flag, node, tag, proxy_table)
 							)
 						)
 					)
+					if node.protocol == "_custom" and status ~= 0 then
+						error("Unable to start Xray JSON SOCKS child")
+					end
 					if relay_port == "" then
 						api.set_socks_port_to_cache(node_id, new_port)
 					end
@@ -1085,7 +1088,9 @@ function gen_config(var)
 		if not path:match("^/tmp/passwall2%-json%.[%w]+$") then
 			error("Unable to create private Xray configuration file")
 		end
-		if not fs.writefile(path, node.custom_config or "") then
+		local raw = node.custom_config or ""
+		local written = fs.writefile(path, raw)
+		if written ~= true and written ~= #raw then
 			fs.unlink(path)
 			error("Unable to write private Xray configuration file")
 		end

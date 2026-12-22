@@ -25,11 +25,18 @@ function validate(profile) {
 		die('At most one HTTP inbound is supported');
 }
 
+function listener_port(value) {
+	if (!match('' + value, /^[0-9]{1,5}$/))
+		die('Invalid listener port');
+	let number = int(value, 10);
+	if (number < 1 || number > 65535)
+		die('Invalid listener port');
+	return number;
+}
+
 function generate(profile, args) {
 	validate(profile);
-	let port = int(args.local_socks_port);
-	if (port < 1 || port > 65535)
-		die('A valid local SOCKS port is required');
+	let port = listener_port(args.local_socks_port);
 	let inbounds = [];
 	let socks_tag;
 	let http = false;
@@ -47,8 +54,8 @@ function generate(profile, args) {
 		}
 		else if (args.local_http_port) {
 			http = true;
-			let http_port = int(args.local_http_port);
-			if (http_port < 1 || http_port > 65535 || http_port == port)
+			let http_port = listener_port(args.local_http_port);
+			if (http_port == port)
 				die('A valid distinct HTTP port is required');
 			inbound.listen = args.local_http_address || '127.0.0.1';
 			inbound.port = http_port;
@@ -59,8 +66,8 @@ function generate(profile, args) {
 		}
 	}
 	if (args.local_http_port && !http) {
-		let http_port = int(args.local_http_port);
-		if (http_port < 1 || http_port > 65535 || http_port == port)
+		let http_port = listener_port(args.local_http_port);
+		if (http_port == port)
 			die('A valid distinct HTTP port is required');
 		let tag = (socks_tag || 'passwall2') + '-http';
 		let inbound = { tag, protocol: 'http', listen: args.local_http_address || '127.0.0.1', port: http_port, settings: {} };
@@ -93,11 +100,12 @@ let temporary;
 let temporary_dir;
 let phase = 'reading input';
 try {
-	let raw = readfile(ARGV[1]);
+	let raw = readfile(ARGV[1], 2097153);
 	if (!raw || length(raw) > 2097152)
 		die('Configuration is empty or exceeds 2 MiB');
 	let source = json(raw);
 	if (ARGV[0] == 'generate') {
+		phase = 'generating the client profile';
 		print(sprintf('%J', generate(source, json(ARGV[2]))));
 	}
 	else if (ARGV[0] == 'parse') {
@@ -119,13 +127,15 @@ try {
 			phase = 'validating profile ' + length(nodes);
 			validate(profile);
 			let name = profile.remarks || profile.name;
-			if (type(name) != 'string' || !length(trim(name)) || names[name])
+			if (type(name) == 'string') name = trim(name);
+			if (type(name) != 'string' || !length(name) || match(name, /[\r\n]/) || names[name])
 				die('Each profile must have a unique, nonempty name');
 			names[name] = true;
 			let preserved = sprintf('%J', profile);
 			phase = 'generating profile ' + length(nodes);
 			let candidate = generate(json(preserved), { local_socks_port: 10808, asset_location: ARGV[2] });
-			if (!writefile(temporary, sprintf('%J', candidate)))
+			let encoded = sprintf('%J', candidate);
+			if (writefile(temporary, encoded) != length(encoded))
 				die('Unable to write the private validation file');
 			chmod(temporary, 384);
 			phase = 'checking profile ' + length(nodes);
@@ -149,3 +159,8 @@ catch (error) {
 	if (temporary)
 		unlink(temporary);
 	if (temporary_dir)
+		rmdir(temporary_dir);
+	// Avoid printing subscription data, credentials or command arguments.
+	warn("Xray JSON failed while " + phase + "\n");
+	exit(1);
+}

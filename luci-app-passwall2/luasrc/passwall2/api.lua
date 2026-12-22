@@ -683,18 +683,19 @@ function get_node_name(node_id)
 end
 
 function is_xray_custom_config(value)
-	if type(value) ~= "string" or value == "" then return false end
+	if type(value) ~= "string" or value == "" or #value > 2097152 then return false end
 	local ok, config = pcall(jsonc.parse, value)
 	if not ok or type(config) ~= "table" or type(config.outbounds) ~= "table" or
-		type(config.outbounds[1]) ~= "table" or type(config.inbounds) ~= "table" then
+		type(config.outbounds[1]) ~= "table" or type(config.inbounds) ~= "table" or
+		config.api or config.metrics or config.reverse or config.services then
 		return false
 	end
+	local counts = { socks = 0, http = 0 }
 	for _, inbound in ipairs(config.inbounds) do
-		if type(inbound) == "table" and inbound.protocol == "socks" then
-			return true
-		end
+		if type(inbound) ~= "table" or not counts[inbound.protocol] then return false end
+		counts[inbound.protocol] = counts[inbound.protocol] + 1
 	end
-	return false
+	return counts.socks == 1 and counts.http <= 1
 end
 
 function get_valid_nodes()

@@ -2302,11 +2302,13 @@ local function update_node(manual)
 end
 
 local function parse_xray_json(raw)
+	if #raw > 2097152 then return nil end
 	local path = api.trim(luci.sys.exec("mktemp /tmp/passwall2-xray-json.XXXXXX") or "")
 	-- Hardened against mktemp returning an error string, matching util_xray.lua.
 	if not path:match("^/tmp/passwall2%-xray%-json%.[%w]+$") then return nil end
 	local nodes
-	if fs.writefile(path, raw) == #raw then
+	local written = fs.writefile(path, raw)
+	if written == true or written == #raw then
 		local assets = uci_get("@global_rules[0]", "v2ray_location_asset") or "/usr/share/v2ray/"
 		local core = api.get_app_path("xray")
 		local rc, output = api.exec_call("ucode /usr/share/passwall2/xray_json.uc parse " .. luci.util.shellquote(path) .. " " .. luci.util.shellquote(assets) .. " " .. luci.util.shellquote(core) .. " 2>/dev/null")
@@ -2320,8 +2322,8 @@ end
 -- converter, because JSON is also valid YAML and would otherwise be discarded.
 local function is_xray_json_document(raw)
 	if not raw or not raw:match("^%s*[%[{]") then return false end
-	local document = jsonParse(raw)
-	if type(document) ~= "table" then return false end
+	local ok, document = pcall(jsonParse, raw)
+	if not ok or type(document) ~= "table" then return false end
 	if document.outbounds then return true end
 	return type(document[1]) == "table" and document[1].outbounds ~= nil
 end
