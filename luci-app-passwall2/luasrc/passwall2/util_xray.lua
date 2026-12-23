@@ -14,6 +14,28 @@ local xray_version = api.get_app_version("xray")
 
 local xray_min_version = "26.9.9"
 
+-- Xray >= 26.12.22 (XTLS/Xray-core#7281, first released in v26.12.22, absent in v26.11.9):
+-- freedom's `finalRules` is renamed to `firewall`, and the standalone `blackhole` outbound
+-- is merged into freedom (an unconditional block rule). The old forms still work there but
+-- log deprecation warnings.
+local xray_use_firewall = api.compare_versions(xray_version, ">=", "26.12.22")
+
+-- settings for a freedom outbound that must not be restricted by the default safe policy
+local function freedom_allow_settings()
+	return { [xray_use_firewall and "firewall" or "finalRules"] = {{ action = "allow" }} }
+end
+
+-- A blocking outbound. Older Xray silently ignores unknown freedom fields, which would turn a
+-- "block" freedom into a plain direct outlet, so only use it when `firewall` is supported.
+-- delay = 0 closes blocked connections at once (an omitted delay holds them 30-90s) and
+-- logLevel = "none" keeps it quiet (default is info); both match Xray's own blackhole conversion.
+local function blackhole_outbound_config(tag)
+	if xray_use_firewall then
+		return { protocol = "freedom", tag = tag, settings = { firewall = {{ action = "block", delay = 0, logLevel = "none" }} } }
+	end
+	return { protocol = "blackhole", tag = tag }
+end
+
 local function get_domain_excluded()
 	local path = "/usr/share/passwall2/domains_excluded"
 	local content = fs.readfile(path)
@@ -600,7 +622,7 @@ function gen_config_server(node)
 	local settings = nil
 	local routing = nil
 	local outbounds = {
-		{ protocol = "freedom", tag = "direct", settings = { finalRules = {{ action = "allow" }}}}, { protocol = "blackhole", tag = "blocked" }
+		{ protocol = "freedom", tag = "direct", settings = freedom_allow_settings() }, blackhole_outbound_config("blocked")
 	}
 
 	local users = node.users or {}
@@ -768,9 +790,7 @@ function gen_config_server(node)
 						interface = node.outbound_node_iface
 					}
 				},
-				settings = {
-					finalRules = {{ action = "allow" }}
-				}
+				settings = freedom_allow_settings()
 			}
 			sys.call(string.format("mkdir -p %s && touch %s/%s", api.TMP_IFACE_PATH, api.TMP_IFACE_PATH, node.outbound_node_iface))
 		else
@@ -1454,9 +1474,7 @@ function gen_config(var)
 								interface = node.iface
 							}
 						},
-						settings = {
-							finalRules = {{ action = "allow" }}
-						}
+						settings = freedom_allow_settings()
 					}
 					sys.call(string.format("mkdir -p %s && touch %s/%s", api.TMP_IFACE_PATH, api.TMP_IFACE_PATH, node.iface))
 				end
@@ -2174,9 +2192,7 @@ function gen_config(var)
 		local direct_outbound = {
 			protocol = "freedom",
 			tag = "direct",
-			settings = {
-				finalRules = {{ action = "allow" }}
-			} or nil,
+			settings = freedom_allow_settings()
 			streamSettings = {
 				sockopt = {
 					mark = 255,
@@ -2190,10 +2206,7 @@ function gen_config(var)
 			table.insert(outbounds, direct_outbound)
 		end
 
-		local blackhole_outbound = {
-			protocol = "blackhole",
-			tag = "blackhole"
-		}
+		local blackhole_outbound = blackhole_outbound_config("blackhole")
 		if COMMON.default_outbound_tag == "blackhole" then
 			table.insert(outbounds, 1, blackhole_outbound)
 		else
@@ -2308,9 +2321,7 @@ function gen_proto_config(var)
 	table.insert(outbounds, {
 		protocol = "freedom",
 		tag = "direct",
-		settings = {
-			finalRules = {{ action = "allow" }}
-		} or nil,
+		settings = freedom_allow_settings(),
 		streamSettings = {
 			sockopt = {mark = 255}
 		}
