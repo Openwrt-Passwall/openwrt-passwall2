@@ -2112,9 +2112,6 @@ msgstr "【%s】 ошибка процесса %s, этот прозрачный
 msgid "Analyzing the node configuration of the Socks service..."
 msgstr "Анализ конфигурации сервера для SOCKS-сервиса..."
 
-msgid "Log file is too long, clear it!"
-msgstr "Файл журнала слишком большой, выполняется очистка!"
-
 msgid "The task is currently running automatically as a scheduled task; no reconfiguration of the scheduled task is required."
 msgstr "Задача уже выполняется автоматически по расписанию, повторная настройка не требуется."
 
