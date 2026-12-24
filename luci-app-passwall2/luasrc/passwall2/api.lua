@@ -1621,7 +1621,7 @@ function get_version()
 	if version == "" then
 		version = trim(sys.exec("opkg list-installed luci-app-passwall2 2>/dev/null | awk '{print $3}'") or "")
 		if version == "" then
-			version = trim(sys.exec("apk list luci-app-passwall2 2>/dev/null | awk '/installed/ {print $1}' | cut -d'-' -f4-") or "")
+			version = trim(sys.exec("apk --no-network list --installed luci-app-passwall2 2>/dev/null | awk '{print $1}' | cut -d'-' -f4-") or "")
 		end
 		if version ~= "" then
 			fs.mkdirr(CACHE_PATH)
