@@ -107,6 +107,12 @@ apk add tcping geoview # add other dependencies
 apk add luci-app-passwall2
 ```
 
+5. Restart LuCI
+
+```bash
+/etc/init.d/rpcd restart
+```
+
 
 ## 📋 System Requirements
 
