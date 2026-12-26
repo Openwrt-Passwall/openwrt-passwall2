@@ -117,11 +117,13 @@ log_i18n() {
 }
 
 clean_log() {
-	logsnum=$(cat $LOG_FILE 2>/dev/null | wc -l)
-	[ "$logsnum" -gt 1000 ] && {
-		echo "" > $LOG_FILE
-		log_i18n 0 "Log file is too long, clear it!"
-	}
+	[ -f "$LOG_FILE" ] || return 0
+	[ "$(wc -l < "$LOG_FILE")" -ge 1000 ] || return 0
+	local tmp
+	tmp=$(mktemp "${LOG_FILE}.XXXXXX") || return 1
+	tail -n 500 "$LOG_FILE" > "$tmp" && mv -f "$tmp" "$LOG_FILE" && return 0
+	rm -f "$tmp"
+	return 1
 }
 
 lua_api() {

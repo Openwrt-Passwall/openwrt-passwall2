@@ -2111,9 +2111,6 @@ msgstr "خطای فرآیند [%s] %s، از این پروکسی شفاف صرف
 msgid "Analyzing the node configuration of the Socks service..."
 msgstr "تحلیل پیکربندی گره سرویس Socks..."
 
-msgid "Log file is too long, clear it!"
-msgstr "فایل گزارش خیلی طولانی است، آن را پاک کنید!"
-
 msgid "The task is currently running automatically as a scheduled task; no reconfiguration of the scheduled task is required."
 msgstr "وظیفه در حال حاضر به طور خودکار به عنوان یک وظیفه زمان‌بندی شده اجرا می‌شود؛ نیازی به پیکربندی مجدد وظیفه زمان‌بندی شده نیست."
 

@@ -2103,9 +2103,6 @@ msgstr "【%s】 進程 %s 錯誤，跳過此透明代理！"
 msgid "Analyzing the node configuration of the Socks service..."
 msgstr "分析 Socks 服務的節點配置..."
 
-msgid "Log file is too long, clear it!"
-msgstr "日誌文件過长，清空处理！"
-
 msgid "The task is currently running automatically as a scheduled task; no reconfiguration of the scheduled task is required."
 msgstr "當前為計划任務自動運行，不重新配置定時任務。"
 
