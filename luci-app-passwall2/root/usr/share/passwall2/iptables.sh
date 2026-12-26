@@ -668,6 +668,18 @@ set_tproxy_sysctl() {
 	done
 }
 
+# Match destination address, protocol and destination port in one ipset.
+prepare_vps_services() {
+	local name="$1" family="$2" entries="$3" entry
+	[ -n "$entries" ] || return 0
+	ipset -! create "$name" hash:ip,port family "$family" || return 1
+	ipset flush "$name" || return 1
+	for entry in $entries; do
+		ipset -! add "$name" "${entry%,*}:${entry##*,}" || return 1
+	done
+	echo "-m set ! --match-set $name dst,dst"
+}
+
 add_firewall_rule() {
 	log_i18n 0 "Starting to load %s firewall rules..." "iptables"
 	set_tproxy_sysctl
@@ -718,6 +730,11 @@ add_firewall_rule() {
 
 	# Filter all node IPs
 	[ "${bypass_node}" = "1" ] && {
+		local services4 services6
+		services4=$(prepare_vps_services psw2_services inet "$(vps_services 4)") ||
+				log_i18n 1 "Cannot apply node service exceptions. Keeping full node bypass."
+		services6=$(prepare_vps_services psw2_services6 inet6 "$(vps_services 6)") ||
+				log_i18n 1 "Cannot apply node service exceptions. Keeping full node bypass."
 		filter_vpsip > /dev/null 2>&1 &
 		filter_haproxy > /dev/null 2>&1 &
 	}
@@ -740,7 +757,7 @@ add_firewall_rule() {
 	fi
 
 	$ipt_n -N PSW2
-	[ "${bypass_node}" = "1" ] && $ipt_n -A PSW2 $(dst $IPSET_VPS) -j RETURN
+	[ "${bypass_node}" = "1" ] && $ipt_n -A PSW2 $(dst $IPSET_VPS) $services4 -j RETURN
 	$ipt_n -A PSW2 $(comment "WAN_IP_RETURN") $(dst $IPSET_WAN) -j RETURN
 
 	[ "$accept_icmp" = "1" ] && insert_rule_after "$ipt_n" "PREROUTING" "prerouting_rule" "$(dst $IPSET_DIRECT !) -p icmp -j PSW2"
@@ -769,7 +786,7 @@ add_firewall_rule() {
 	# Socket Only TCP, UDP Invalid.
 	$ipt_m -A PSW2 -p tcp -m socket --transparent -j MARK --set-mark ${FWMARK}
 	$ipt_m -A PSW2 -p tcp -m socket --transparent -j ACCEPT
-	[ "${bypass_node}" = "1" ] && $ipt_m -A PSW2 $(dst $IPSET_VPS) -j RETURN
+	[ "${bypass_node}" = "1" ] && $ipt_m -A PSW2 $(dst $IPSET_VPS) $services4 -j RETURN
 	$ipt_m -A PSW2 $(comment "WAN_IP_RETURN") $(dst $IPSET_WAN) -j RETURN
 	$ipt_m -A PSW2 -m conntrack --ctdir REPLY -j RETURN
 
@@ -785,7 +802,7 @@ add_firewall_rule() {
 
 	[ "$accept_icmpv6" = "1" ] && {
 		$ip6t_n -N PSW2
-		[ "${bypass_node}" = "1" ] && $ip6t_n -A PSW2 $(dst $IPSET_VPS6) -j RETURN
+		[ "${bypass_node}" = "1" ] && $ip6t_n -A PSW2 $(dst $IPSET_VPS6) $services6 -j RETURN
 		$ip6t_n -A PREROUTING $(dst $IPSET_DIRECT6 !) -p ipv6-icmp -j PSW2
 
 		$ip6t_n -N PSW2_OUTPUT
@@ -812,7 +829,7 @@ add_firewall_rule() {
 	# Socket Only TCP, UDP Invalid.
 	$ip6t_m -A PSW2 -p tcp -m socket --transparent -j MARK --set-mark ${FWMARK}
 	$ip6t_m -A PSW2 -p tcp -m socket --transparent -j ACCEPT
-	[ "${bypass_node}" = "1" ] && $ip6t_m -A PSW2 $(dst $IPSET_VPS6) -j RETURN
+	[ "${bypass_node}" = "1" ] && $ip6t_m -A PSW2 $(dst $IPSET_VPS6) $services6 -j RETURN
 	$ip6t_m -A PSW2 $(comment "WAN6_IP_RETURN") $(dst $IPSET_WAN6) -j RETURN
 	$ip6t_m -A PSW2 -m conntrack --ctdir REPLY -j RETURN
 

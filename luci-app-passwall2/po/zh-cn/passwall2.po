@@ -2678,3 +2678,15 @@ msgstr "注意：自动尝试提取 Clash 订阅中的节点 DNS，禁用则不�
 
 msgid "Never expires"
 msgstr "长期有效"
+
+msgid "Apply LAN rules to services on node IPs"
+msgstr "节点 IP 上按局域网规则分流的服务"
+
+msgid "Enter IP,protocol,port per entry. Only matching LAN traffic skips the automatic node bypass. Do not include proxy ports. Router output is unchanged."
+msgstr "每项填写 IP,协议,端口。仅匹配的局域网流量跳过节点自动直连。请勿填写代理端口。路由器自身的流量不受影响。"
+
+msgid "Expected IP,tcp|udp,port (1-65535)"
+msgstr "请填写 IP,tcp 或 udp,端口（1-65535）"
+
+msgid "Cannot apply node service exceptions. Keeping full node bypass."
+msgstr "无法应用节点服务例外规则，保留节点整 IP 直连。"

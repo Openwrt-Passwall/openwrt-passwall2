@@ -705,6 +705,25 @@ set_tproxy_sysctl() {
 	done
 }
 
+# Keep locally generated proxy connections on the original OUTPUT path.
+add_vps_bypass() {
+	local chain="$1" family="$2" set="$3" services="$4"
+	local base="add rule $NFTABLE_NAME $chain $family daddr @$set"
+	local entries="" entry addr endpoint
+	for entry in $services; do
+		addr=${entry%%,*}
+		endpoint=${entry#*,}
+		entries="${entries:+$entries, }$addr . ${endpoint%,*} . ${endpoint#*,}"
+	done
+	if [ -n "$entries" ]; then
+		# Install both rules atomically. Older nft versions may lack th support.
+		nft "$base meta l4proto != { tcp, udp } counter return
+$base meta l4proto { tcp, udp } $family daddr . meta l4proto . th dport != { $entries } counter return" && return 0
+		log_i18n 1 "Cannot apply node service exceptions. Keeping full node bypass."
+	fi
+	nft "$base counter return"
+}
+
 add_firewall_rule() {
 	log_i18n 0 "Starting to load %s firewall rules..." "nftables"
 	gen_nft_tables
@@ -758,6 +777,7 @@ add_firewall_rule() {
 
 	# Filter all node IPs
 	[ "${bypass_node}" = "1" ] && {
+		local services4="$(vps_services 4)" services6="$(vps_services 6)"
 		filter_vpsip > /dev/null 2>&1 &
 		filter_haproxy > /dev/null 2>&1 &
 		# Prevent some conditions
@@ -801,7 +821,7 @@ add_firewall_rule() {
 	#ipv4 tproxy mode and udp
 	nft "add chain $NFTABLE_NAME PSW2_MANGLE"
 	nft "flush chain $NFTABLE_NAME PSW2_MANGLE"
-	[ "${bypass_node}" = "1" ] && nft "add rule $NFTABLE_NAME PSW2_MANGLE ip daddr @$NFTSET_VPS counter return"
+	[ "${bypass_node}" = "1" ] && add_vps_bypass PSW2_MANGLE ip $NFTSET_VPS "$services4"
 	nft "add rule $NFTABLE_NAME PSW2_MANGLE ct direction reply counter return"
 	nft "add chain $NFTABLE_NAME PSW2_OUTPUT_MANGLE"
 	nft "flush chain $NFTABLE_NAME PSW2_OUTPUT_MANGLE"
@@ -820,7 +840,7 @@ add_firewall_rule() {
 	[ -z "${is_tproxy}" ] && {
 		nft "add chain $NFTABLE_NAME PSW2_NAT"
 		nft "flush chain $NFTABLE_NAME PSW2_NAT"
-		[ "${bypass_node}" = "1" ] && nft "add rule $NFTABLE_NAME PSW2_NAT ip daddr @$NFTSET_VPS counter return"
+		[ "${bypass_node}" = "1" ] && add_vps_bypass PSW2_NAT ip $NFTSET_VPS "$services4"
 		nft "add rule $NFTABLE_NAME dstnat ip daddr != @$NFTSET_DIRECT ip protocol tcp counter jump PSW2_NAT"
 
 		nft "add chain $NFTABLE_NAME PSW2_OUTPUT_NAT"
@@ -855,7 +875,7 @@ add_firewall_rule() {
 	#ipv6 tproxy mode and udp
 	nft "add chain $NFTABLE_NAME PSW2_MANGLE_V6"
 	nft "flush chain $NFTABLE_NAME PSW2_MANGLE_V6"
-	[ "${bypass_node}" = "1" ] && nft "add rule $NFTABLE_NAME PSW2_MANGLE_V6 ip6 daddr @$NFTSET_VPS6 counter return"
+	[ "${bypass_node}" = "1" ] && add_vps_bypass PSW2_MANGLE_V6 ip6 $NFTSET_VPS6 "$services6"
 	nft "add rule $NFTABLE_NAME PSW2_MANGLE_V6 ct direction reply counter return"
 
 	nft "add chain $NFTABLE_NAME PSW2_OUTPUT_MANGLE_V6"
