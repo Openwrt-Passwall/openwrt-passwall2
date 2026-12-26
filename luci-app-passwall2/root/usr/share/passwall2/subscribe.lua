@@ -2328,6 +2328,11 @@ local function is_xray_json_document(raw)
 	return type(document[1]) == "table" and document[1].outbounds ~= nil
 end
 
+local function prepare_subscription(raw, group, auto_dns)
+	if is_xray_json_document(raw) then return raw end
+	return parseClashNode(raw, group, auto_dns)
+end
+
 local function parse_link(raw, add_mode, group, sub_cfg)
 	if raw and #raw > 0 then
 		local cfgid
@@ -2495,9 +2500,7 @@ local execute = function()
 					local raw_data = api.trim(stdout)
 					local auto_dns = value.domain_resolver == nil or value.domain_resolver == ""
 					local resolver
-					if not is_xray_json_document(raw_data) then
-						raw_data, resolver = parseClashNode(raw_data, remark, auto_dns)
-					end
+					raw_data, resolver = prepare_subscription(raw_data, remark, auto_dns)
 					if auto_dns and resolver then
 						-- Only enrich this run's sub_cfg; keep the subscription's Auto setting.
 						value.domain_resolver = resolver.domain_resolver
@@ -2598,7 +2601,7 @@ elseif arg[1] == "add" then
 	local f = assert(io.open("/tmp/links.conf", 'r'))
 	local raw = f:read('*all')
 	f:close()
-	raw = parseClashNode(raw, arg[2])
+	raw = prepare_subscription(raw, arg[2])
 	parse_link(raw, "1", arg[2])
 	if update_node(1) then uci_save(true) end
 	luci.sys.call("rm -f /tmp/links.conf")

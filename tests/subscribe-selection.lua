@@ -40,3 +40,22 @@ assert(select({[".name"] = "old", type = "Xray", protocol = "vless", remarks = "
 }) == "normal-new", "Ordinary subscription matching must still work")
 
 print("subscription selection: 5 checks passed")
+
+-- Manual adds and downloaded subscriptions must use the same format detection.
+local prepare_source = assert(source:match("(local function is_xray_json_document.-)local function parse_link"))
+local prepare = assert((loadstring or load)(
+	"local jsonParse, parseClashNode = ...\n" .. prepare_source .. "return prepare_subscription"
+))(function(raw)
+	if raw == "{}" then return {outbounds = {}} end
+	if raw == "[]" then return {{outbounds = {}}} end
+	error("invalid JSON")
+end, function(raw, group, dns)
+	assert(group == "test")
+	return "converted", dns
+end)
+assert(prepare("{}", "test") == "{}")
+assert(prepare("[]", "test", true) == "[]")
+local converted, resolver = prepare("proxies:", "test", true)
+assert(converted == "converted" and resolver == true)
+assert(prepare("{", "test") == "converted")
+print("subscription format detection: 4 checks passed")
