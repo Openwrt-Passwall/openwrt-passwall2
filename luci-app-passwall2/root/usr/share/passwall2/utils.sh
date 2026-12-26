@@ -29,6 +29,20 @@ config_n_get() {
 	echo "${ret:=$3}"
 }
 
+# Read literal service endpoints only. Never interpolate unchecked UCI text into nft.
+vps_services() {
+	config_n_get @global_forwarding[0] vps_service | awk -v family="$1" '
+	{
+		for (i = 1; i <= NF; i++) {
+			if (split($i, a, ",") != 3 || a[2] !~ /^(tcp|udp)$/ ||
+			    a[3] !~ /^[1-9][0-9]*$/ || a[3] > 65535) continue
+			if (family == 4 && a[1] !~ /^[0-9.]+$/) continue
+			if (family == 6 && (a[1] !~ /^[0-9a-fA-F:.]+$/ || !index(a[1], ":"))) continue
+			if (!seen[$i]++) print $i
+		}
+	}'
+}
+
 config_t_get() {
 	local index=${4:-0}
 	local ret=$(uci -q get "${CONFIG}.@${1}[${index}].${2}" 2>/dev/null)

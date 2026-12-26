@@ -71,6 +71,20 @@ end
 -- [[ Forwarding Settings ]]--
 s = m:section(NamedSection, "@global_forwarding[0]", "global_forwarding", translate("Forwarding Settings"))
 
+o = s:option(DynamicList, "vps_service", translate("Apply LAN rules to services on node IPs"),
+	translate("Enter IP,protocol,port per entry. Only matching LAN traffic skips the automatic node bypass. Do not include proxy ports. Router output is unchanged."))
+o.placeholder = "192.0.2.1,udp,21116"
+o.validate = function(self, value)
+	for _, entry in ipairs(value) do
+		local ip, proto, port = entry:match("^([%x:.]+),(%a+),([1-9]%d*)$")
+		if not ip or not (api.datatypes.ip4addr(ip) or api.datatypes.ip6addr(ip))
+			or (proto ~= "tcp" and proto ~= "udp") or tonumber(port) > 65535 then
+			return nil, translate("Expected IP,tcp|udp,port (1-65535)")
+		end
+	end
+	return value
+end
+
 ---- TCP No Redir Ports
 o = s:option(Value, "tcp_no_redir_ports", translate("TCP No Redir Ports"))
 o:value("", translate("No patterns are used"))
