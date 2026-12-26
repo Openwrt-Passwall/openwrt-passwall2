@@ -390,7 +390,7 @@ run_socks() {
 
 	if [ "$type" == "sing-box" ] || [ "$type" == "xray" ]; then
 		local protocol=$(config_n_get $node protocol)
-		if [ "$protocol" == "_balancing" ] || [ "$protocol" == "_shunt" ] || [ "$protocol" == "_iface" ] || [ "$protocol" == "_urltest" ]; then
+		if [ "$protocol" == "_balancing" ] || [ "$protocol" == "_shunt" ] || [ "$protocol" == "_iface" ] || [ "$protocol" == "_urltest" ] || [ "$protocol" == "_custom" ]; then
 			unset error_msg
 		fi
 	fi
@@ -462,6 +462,18 @@ run_socks() {
 		json_add_string "direct_dns_${DIRECT_DNS_PROTO}_port" "${DIRECT_DNS_PORT}"
 		json_add_string "direct_dns_query_strategy" "${DIRECT_DNS_QUERY_STRATEGY}"
 		local _json_arg="$(json_dump)"
+		if [ "$protocol" = "_custom" ]; then
+			# Never launch or cache a child with a partial configuration.
+			(umask 077; lua "$UTIL_XRAY" gen_config "$_json_arg" > "$config_file.tmp.$$") &&
+				[ -s "$config_file.tmp.$$" ] && mv -f "$config_file.tmp.$$" "$config_file" || {
+					rm -f "$config_file.tmp.$$"
+					return 1
+				}
+			[ -n "$no_run" ] && return 0
+			[ -x "$XRAY_BIN" ] || return 1
+			ln_run ${QUEUE_RUN} "$XRAY_BIN" "xray" "$log_file" run -c "$config_file"
+			return $?
+		fi
 		lua $UTIL_XRAY gen_config "${_json_arg}" > $config_file
 		[ -z "$no_run" ] && ln_run ${QUEUE_RUN} "$XRAY_BIN" "xray" $log_file run -c "$config_file"
 	;;
