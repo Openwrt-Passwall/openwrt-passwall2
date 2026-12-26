@@ -29,10 +29,17 @@ printf UTC > "$d/zonename"
 printf UTC0 > "$d/timezone"
 geo_apply_tz Asia/Tehran || exit 1
 [ "$(cat "$d/zonename")" = Asia/Tehran ]
+config_n_get() {
+	case "$2" in force_override) echo 0 ;; *) printf '%s' "${3:-}" ;; esac
+}
 failure=1
 if geo_restore_tz; then exit 1; fi
 [ -s "$d/backup" ]
 failure=0
+reload_system() { return 1; }
+if geo_restore_tz; then exit 1; fi
+[ -s "$d/backup" ]
+reload_system() { return 0; }
 geo_restore_tz
 [ "$(cat "$d/zonename")" = UTC ] && [ ! -e "$d/backup" ] || exit 1
 geo_write_location UTC 10 20 IR 192.0.2.1
@@ -40,9 +47,6 @@ if grep -q '192.0.2.1' "$GEO_LOCATION_FILE"; then exit 1; fi
 [ -s "$GEO_LASTGOOD_FILE" ]
 geo_apply_tz Asia/Tehran || exit 1
 printf Europe/Paris > "$d/zonename"
-config_n_get() {
-	case "$2" in force_override) echo 0 ;; *) printf '%s' "${3:-}" ;; esac
-}
 geo_restore_tz
 [ "$(cat "$d/zonename")" = Europe/Paris ]
 # Location failures must not clear the last valid file.

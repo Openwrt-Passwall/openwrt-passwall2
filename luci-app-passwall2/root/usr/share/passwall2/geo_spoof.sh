@@ -106,12 +106,6 @@ geo_restore_tz() {
 	local applied current
 	applied=$(geo_var_get geo_applied_zone)
 	current=$(uci -q get system.@system[0].zonename)
-	if [ "$(geo_get force_override 1)" != "1" ] && [ -n "$applied" ] && [ "$current" != "$applied" ]; then
-		# A manual change supersedes the saved timezone.
-		rm -f "$GEO_BACKUP_FILE"
-		geo_var_set geo_applied_zone ""
-		return 0
-	fi
 	local O_ZONENAME O_TIMEZONE
 	{
 		IFS= read -r O_ZONENAME && IFS= read -r O_TIMEZONE || return 1
@@ -119,6 +113,14 @@ geo_restore_tz() {
 	case "$O_ZONENAME" in "O_ZONENAME='"*"'") O_ZONENAME=${O_ZONENAME#*=}; O_ZONENAME=${O_ZONENAME#?}; O_ZONENAME=${O_ZONENAME%?} ;; *) return 1 ;; esac
 	case "$O_TIMEZONE" in "O_TIMEZONE='"*"'") O_TIMEZONE=${O_TIMEZONE#*=}; O_TIMEZONE=${O_TIMEZONE#?}; O_TIMEZONE=${O_TIMEZONE%?} ;; *) return 1 ;; esac
 	case "$O_ZONENAME" in /*|*..*) return 1 ;; esac
+	# A failed commit or reload can already expose the original zone. Retry restoration.
+	if [ "$(geo_get force_override 1)" != "1" ] && [ -n "$applied" ] &&
+		[ "$current" != "$applied" ] && [ "$current" != "${O_ZONENAME:-UTC}" ]; then
+		# A manual change supersedes the saved timezone.
+		rm -f "$GEO_BACKUP_FILE"
+		geo_var_set geo_applied_zone ""
+		return 0
+	fi
 	uci -q set system.@system[0].zonename="${O_ZONENAME:-UTC}" &&
 		uci -q set system.@system[0].timezone="${O_TIMEZONE:-UTC0}" &&
 		uci -q commit system || return 1
@@ -343,7 +345,7 @@ case "$1" in
 			geo_restore_tz || exit 1
 		fi
 		if [ "$(geo_get store_ip 0)" != "1" ]; then
-			if grep -q '"ip":"[^"]' "$GEO_LOCATION_FILE" 2>/dev/null; then
+			if grep -q '"ip":"[^"]' "$GEO_LOCATION_FILE" "$GEO_LASTGOOD_FILE" 2>/dev/null; then
 				rm -f "$GEO_LOCATION_FILE" "$GEO_LASTGOOD_FILE"
 			fi
 		fi
