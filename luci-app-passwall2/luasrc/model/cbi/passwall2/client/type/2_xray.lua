@@ -1,7 +1,6 @@
 if not api.finded_com("xray") then
 	return
 end
-local xray_version = api.get_app_version("xray")
 
 -- [[ Xray ]]
 local m, s1 = ...
@@ -237,9 +236,15 @@ if load_balancing_options then -- [[ Load balancing Start ]]
 	o.placeholder = "2"
 	o.description = translate("The load balancer selects the optimal number of nodes, and traffic is randomly distributed among them.")
 
+	o = s:option(Value, "maxRTT", translate("Maximum RTT (second)"), translate("The maximum acceptable RTT duration for speed tests."))
+	o:depends({ balancingStrategy = "leastLoad" })
+	o.datatype = "and(uinteger,range(1,10))"
+	o.default = "1"
+	o.placeholder = "1"
+
 	o = s:option(Value, "tolerance", translate("Failure Tolerance (%)"))
 	o:depends({ balancingStrategy = "leastLoad" })
-	o.datatype = "uinteger"
+	o.datatype = "and(uinteger,range(1,100))"
 	o.default = "10"
 	o.placeholder = "10"
 	o.description = translate("The maximum acceptable speed test failure rate. For example, 1 means allowing a 1% failure rate.")
@@ -786,11 +791,19 @@ o:depends({ protocol = "vmess" })
 o:depends({ protocol = "vless" })
 
 o = s:option(Value, "mux_concurrency", translate("Mux concurrency"))
-o.default = api.compare_versions(xray_version, ">", "26.11.9") and 0 or -1
+o.default = 0
 o:depends({ mux = true })
 
 o = s:option(Value, "xudp_concurrency", translate("XUDP Mux concurrency"))
 o.default = 8
+o:depends({ mux = true })
+
+o = s:option(ListValue, "xudp_proxy_udp443", translate("XUDP UDP/443 policy"))
+o:value("", translate("Default"))
+o:value("reject", translate("Reject"))
+o:value("allow", translate("Allow multiplexing"))
+o:value("skip", translate("Skip multiplexing"))
+o.default = ""
 o:depends({ mux = true })
 
 --[[FinalMask]]
