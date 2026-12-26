@@ -437,6 +437,12 @@ msgstr "優選節點數量"
 msgid "The load balancer selects the optimal number of nodes, and traffic is randomly distributed among them."
 msgstr "負載均衡器選出最優節點的個數，流量將在這几個節點中随機分配。"
 
+msgid "Maximum RTT (second)"
+msgstr "最大 RTT（秒）"
+
+msgid "The maximum acceptable RTT duration for speed tests."
+msgstr "測速時最高可接受的 RTT 時長。"
+
 msgid "Failure Tolerance (%)"
 msgstr "測速失敗率容忍度（%）"
 
@@ -1601,6 +1607,18 @@ msgstr "最大並發連接數"
 msgid "XUDP Mux concurrency"
 msgstr "XUDP 最大並發連接數"
 
+msgid "XUDP UDP/443 policy"
+msgstr "XUDP 的 UDP/443 策略"
+
+msgid "Reject"
+msgstr "拒絕"
+
+msgid "Allow multiplexing"
+msgstr "允許多路複用"
+
+msgid "Skip multiplexing"
+msgstr "略過多路複用"
+
 msgid "Padding"
 msgstr "填充"
 
@@ -2084,9 +2102,6 @@ msgstr "【%s】 進程 %s 錯誤，跳過此透明代理！"
 
 msgid "Analyzing the node configuration of the Socks service..."
 msgstr "分析 Socks 服務的節點配置..."
-
-msgid "Log file is too long, clear it!"
-msgstr "日誌文件過长，清空处理！"
 
 msgid "The task is currently running automatically as a scheduled task; no reconfiguration of the scheduled task is required."
 msgstr "當前為計划任務自動運行，不重新配置定時任務。"

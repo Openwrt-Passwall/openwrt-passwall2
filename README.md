@@ -1,3 +1,5 @@
+> **Branding and derivative projects**: You may use, modify, and distribute PassWall2 under the GPLv3. If you maintain and publish a substantially modified version as an independent project, use a distinct name and branding so users can tell it apart from official releases. For support with third-party versions, contact their maintainers. See [BRANDING.md](BRANDING.md).
+
 # PassWall2
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)

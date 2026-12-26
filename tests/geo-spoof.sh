@@ -54,3 +54,18 @@ geo_detect() { return 1; }
 if geo_run_once; then exit 1; fi
 cmp "$GEO_LOCATION_FILE" "$GEO_LASTGOOD_FILE"
 echo "Geo checks passed"
+
+# The disabled restart path bypasses the regular stop function during updates.
+sed -n '/^restart() {$/,/^}$/p' luci-app-passwall2/root/etc/init.d/passwall2 > "$d/restart"
+. "$d/restart"
+set_lock() { :; }
+all_disabled() { return 0; }
+unset_lock() { echo unlock >> "$d/events"; }
+geo_hook() { echo "geo $1" >> "$d/events"; }
+mock_app() { echo "app $1" >> "$d/events"; return 7; }
+APP_FILE=mock_app
+status=0
+restart restart || status=$?
+[ "$status" = 7 ]
+printf 'app stop\ngeo stop\nunlock\n' | cmp - "$d/events"
+echo "Disabled restart cleanup passed"

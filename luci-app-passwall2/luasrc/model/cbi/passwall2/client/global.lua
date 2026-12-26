@@ -340,6 +340,32 @@ function s2.create(e, t)
 	TypedSection.create(e, uid)
 	luci.http.redirect(e.extedit:format(uid))
 end
+function s2.remove(e, t)
+	local map = e.map
+	local function remove_from_list(s, option)
+		local nodes = s[option]
+		if not nodes then return end
+		if type(nodes) ~= "table" then nodes = { nodes } end
+		local remaining = {}
+		for _, node in ipairs(nodes) do
+			if node ~= t then
+				remaining[#remaining + 1] = node
+			end
+		end
+		if #remaining < #nodes then
+			map:set(s[".name"], option, remaining)
+		end
+	end
+
+	map:foreach("nodes", function(s)
+		remove_from_list(s, "urltest_node")
+		remove_from_list(s, "balancing_node")
+		if s.fallback_node == t then
+			map:del(s[".name"], "fallback_node")
+		end
+	end)
+	TypedSection.remove(e, t)
+end
 
 ---- Enable
 o = s2:option(Flag, "enabled", translate("Enable"))
