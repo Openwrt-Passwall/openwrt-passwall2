@@ -1854,6 +1854,56 @@ local function truncate_nodes(group)
 	uci_save(true)
 end
 
+local function match_priority(old, node)
+	if old.group ~= node.group then return end
+	local same_remarks = old.remarks and old.remarks == node.remarks
+	if old.address and old.address == node.address then
+		if old.port and node.port and tostring(old.port) == tostring(node.port) then
+			if old.type and old.type == node.type then
+				-- First priority: type + remarks + address + port + group
+				if same_remarks then return 1 end
+				-- Second priority: type + address + port + group
+				return 2
+			end
+			-- Third priority: address + port + group
+			return 3
+		end
+		-- Fourth priority: address + group
+		return 4
+	end
+	-- Fifth priority: remarks + group
+	if same_remarks then return 5 end
+end
+
+-- Field weights for breaking ties by identity, routing and protocol.
+-- Scores add up. Each key field must outweigh all secondary fields combined.
+local match_fields = {
+	-- User and authentication details
+	uuid = 3, username = 3, password = 3, hysteria_auth_password = 3, hysteria2_auth_password = 3,
+	snell_psk = 3, wireguard_public_key = 3, reality_publicKey = 3, masque_warp_public_key = 3,
+	-- Paths and service names
+	ws_path = 3, http_path = 3, xhttp_path = 3, httpupgrade_path = 3,
+	tcp_guise_http_path = 3, grpc_serviceName = 3, masque_path = 3,
+	-- Request hosts and SNI
+	ws_host = 3, http_host = 3, xhttp_host = 3, httpupgrade_host = 3,
+	tcp_guise_http_host = 3, tls_serverName = 3,
+	-- Protocol and transport (secondary)
+	protocol = 1, transport = 1
+}
+
+local function match_score(old, node)
+	local score = 0
+	for key, weight in pairs(match_fields) do
+		local a, b = old[key], node[key]
+		-- Compare UCI lists by value.
+		if type(a) == "table" and type(b) == "table" then
+			a, b = table.concat(a, "\0"), table.concat(b, "\0")
+		end
+		if a and a ~= "" and a == b then score = score + weight end
+	end
+	return score
+end
+
 local function select_node(nodes, config, parentConfig)
 	local log_level = 1
 	if parentConfig then
@@ -1900,84 +1950,27 @@ local function select_node(nodes, config, parentConfig)
 				end
 			end
 		end
-		-- First priority: Type + Notes + IP + Port + Group
+		-- Lower priority numbers win. Score only ties and keep the first node on equal scores.
 		if not server then
-			for index, node in pairs(nodes) do
-				if config.currentNode.type and config.currentNode.remarks and config.currentNode.address and config.currentNode.port then
-					if node.type and node.remarks and node.address and node.port then
-						if node.type == config.currentNode.type and node.remarks == config.currentNode.remarks and (node.address .. ':' .. node.port == config.currentNode.address .. ':' .. config.currentNode.port) and node.group == config.currentNode.group then
-							if config.log == nil or config.log == true then
-								log(log_level, i18n.translatef("Update [%s]", config.remarks) .. " " .. i18n.translatef("First Matching node:") .. " " .. node.remarks)
-							end
-							server = node[".name"]
-							break
-						end
+			local old = config.currentNode
+			local best, priority, score
+			for _, node in ipairs(nodes) do
+				local level = match_priority(old, node)
+				if level and (not priority or level < priority) then
+					best, priority, score = node, level, nil
+				elseif level and level == priority then
+					score = score or match_score(old, best)
+					local candidate_score = match_score(old, node)
+					if candidate_score > score then
+						best, score = node, candidate_score
 					end
 				end
 			end
-		end
-		-- Second priority: Type + IP + Port + Group
-		if not server then
-			for index, node in pairs(nodes) do
-				if config.currentNode.type and config.currentNode.address and config.currentNode.port then
-					if node.type and node.address and node.port then
-						if node.type == config.currentNode.type and (node.address .. ':' .. node.port == config.currentNode.address .. ':' .. config.currentNode.port) and node.group == config.currentNode.group then
-							if config.log == nil or config.log == true then
-								log(log_level, i18n.translatef("Update [%s]", config.remarks) .. " " .. i18n.translatef("Second Matching node:") .. " " .. node.remarks)
-							end
-							server = node[".name"]
-							break
-						end
-					end
+			if best then
+				if config.log == nil or config.log == true then
+					log(log_level, i18n.translatef("Update [%s]", config.remarks) .. " " .. i18n.translatef("Matching node (priority %d):", priority) .. " " .. best.remarks)
 				end
-			end
-		end
-		-- Third priority: IP + Port + Group
-		if not server then
-			for index, node in pairs(nodes) do
-				if config.currentNode.address and config.currentNode.port then
-					if node.address and node.port then
-						if node.address .. ':' .. node.port == config.currentNode.address .. ':' .. config.currentNode.port and node.group == config.currentNode.group then
-							if config.log == nil or config.log == true then
-								log(log_level, i18n.translatef("Update [%s]", config.remarks) .. " " .. i18n.translatef("Third Matching node:") .. " " .. node.remarks)
-							end
-							server = node[".name"]
-							break
-						end
-					end
-				end
-			end
-		end
-		-- Fourth priority: IP + Group
-		if not server then
-			for index, node in pairs(nodes) do
-				if config.currentNode.address then
-					if node.address then
-						if node.address == config.currentNode.address and node.group == config.currentNode.group then
-							if config.log == nil or config.log == true then
-								log(log_level, i18n.translatef("Update [%s]", config.remarks) .. " " .. i18n.translatef("Fourth Matching node:") .. " " .. node.remarks)
-							end
-							server = node[".name"]
-							break
-						end
-					end
-				end
-			end
-		end
-		-- Fifth priority: remarks + Group
-		if not server and config.currentNode.protocol ~= "_custom" then
-			for index, node in pairs(nodes) do
-				if config.currentNode.remarks then
-					if node.remarks then
-						if node.remarks == config.currentNode.remarks and node.group == config.currentNode.group then
-							if config.log == nil or config.log == true then
-								log(log_level, i18n.translatef("Update [%s]", config.remarks) .. " " .. i18n.translatef("Fifth Matching node:") .. " " .. node.remarks)
-							end
-							server = node[".name"]
-							break
-						end
-					end
-				end
+				server = best[".name"]
 			end
 		end
 		if not server and config.currentNode.protocol == "_custom" then

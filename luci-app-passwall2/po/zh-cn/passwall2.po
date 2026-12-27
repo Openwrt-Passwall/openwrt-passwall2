@@ -2415,20 +2415,8 @@ msgstr "更新【%s】"
 msgid "Matching node:"
 msgstr "匹配节点："
 
-msgid "First Matching node:"
-msgstr "第一匹配节点："
-
-msgid "Second Matching node:"
-msgstr "第二匹配节点："
-
-msgid "Third Matching node:"
-msgstr "第三匹配节点："
-
-msgid "Fourth Matching node:"
-msgstr "第四匹配节点："
-
-msgid "Fifth Matching node:"
-msgstr "第五匹配节点："
+msgid "Matching node (priority %d):"
+msgstr "第 %d 匹配节点："
 
 msgid "Unable to find the best matching node, now replaced with:"
 msgstr "无法找到最匹配的节点，当前已更换为："
