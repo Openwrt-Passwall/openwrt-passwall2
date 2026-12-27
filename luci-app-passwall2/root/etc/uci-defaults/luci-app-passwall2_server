@@ -9,6 +9,8 @@ if [ -e "/etc/config/ucitrack" ]; then
 EOF
 fi
 
+sh /usr/share/passwall2/config_permissions.sh server || exit 1
+
 rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*
 rm -rf /tmp/luci-modulecache/
 killall -HUP rpcd 2>/dev/null
