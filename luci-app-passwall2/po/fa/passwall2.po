@@ -2429,20 +2429,8 @@ msgstr "به‌روزرسانی [%s]"
 msgid "Matching node:"
 msgstr "گره منطبق:"
 
-msgid "First Matching node:"
-msgstr "اولین گره منطبق:"
-
-msgid "Second Matching node:"
-msgstr "دومین گره منطبق:"
-
-msgid "Third Matching node:"
-msgstr "سومین گره منطبق:"
-
-msgid "Fourth Matching node:"
-msgstr "چهارمین گره منطبق:"
-
-msgid "Fifth Matching node:"
-msgstr "پنجمین گره منطبق:"
+msgid "Matching node (priority %d):"
+msgstr "گره منطبق (اولویت %d):"
 
 msgid "Unable to find the best matching node, now replaced with:"
 msgstr "عدم توانایی در یافتن بهترین گره منطبق، اکنون جایگزین شده با:"

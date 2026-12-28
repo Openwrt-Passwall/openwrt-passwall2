@@ -2430,20 +2430,8 @@ msgstr "Обновление [%s]"
 msgid "Matching node:"
 msgstr "Найденный сервер:"
 
-msgid "First Matching node:"
-msgstr "Первый подходящий сервер:"
-
-msgid "Second Matching node:"
-msgstr "Второй подходящий сервер:"
-
-msgid "Third Matching node:"
-msgstr "Третий подходящий сервер:"
-
-msgid "Fourth Matching node:"
-msgstr "Четвёртый подходящий сервер:"
-
-msgid "Fifth Matching node:"
-msgstr "Пятый подходящий сервер:"
+msgid "Matching node (priority %d):"
+msgstr "Подходящий сервер (приоритет %d):"
 
 msgid "Unable to find the best matching node, now replaced with:"
 msgstr "Не удалось найти наилучший сервер, текущая замена:"
