@@ -1,0 +1,51 @@
+#!/bin/sh
+# Run from the repository root with Lua 5.1, luci.jsonc, dkjson and Xray.
+set -eu
+helper=luci-app-passwall2/root/usr/share/passwall2/xray_json.lua
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+profile='{"remarks":"test","inbounds":[{"protocol":"socks","tag":"s"}],"outbounds":[{"protocol":"freedom","tag":"direct","settings":{},"streamSettings":null}],"routing":{"rules":[{"type":"field","inboundTag":["s","s-http"],"outboundTag":"direct"}]},"extra":[{"n":3},[],null,1234567890123456]}'
+printf '%s\n' "$profile" > "$dir/input.json"
+lua "$helper" generate "$dir/input.json" '{"local_socks_port":1080,"local_http_port":8080}' > "$dir/output.json"
+xray run -test -format json -config "$dir/output.json"
+lua "$helper" parse "$dir/input.json" "$dir" xray > "$dir/nodes.json"
+lua - "$dir/output.json" "$dir/nodes.json" <<'LUA'
+local json = require "dkjson"
+local function read(path)
+	local f = assert(io.open(path))
+	local data = assert(json.decode(f:read("*a"), 1, json.null))
+	f:close()
+	return data
+end
+local config = read(arg[1])
+assert(config.outbounds[1].streamSettings.sockopt.mark == 255)
+assert(#config.routing.rules[1].inboundTag == 2)
+assert(config.inbounds[2].tag == "s-http")
+assert(json.encode(config.inbounds[2].settings) == "{}")
+assert(config.extra[1].n == 3 and json.encode(config.extra[2]) == "[]")
+assert(config.extra[3] == json.null and config.extra[4] == 1234567890123456)
+local original = assert(json.decode(read(arg[2])[1].custom_config, 1, json.null))
+assert(#original.inbounds == 1 and original.outbounds[1].streamSettings == json.null)
+assert(original.extra[1].n == 3)
+LUA
+
+if lua "$helper" generate "$dir/input.json" '{"local_socks_port":1080,"local_socks_username":"user"}' > "$dir/result" 2> "$dir/error"; then
+	echo "incomplete credentials accepted" >&2
+	exit 1
+fi
+test ! -s "$dir/result"
+
+reject() {
+	printf '%s\n' "$1" > "$dir/input.json"
+	if lua "$helper" parse "$dir/input.json" "$dir" xray > "$dir/result" 2> "$dir/error"; then
+		echo "unexpected successful import" >&2
+		exit 1
+	fi
+	test ! -s "$dir/result"
+	if grep -q 'private-name' "$dir/error"; then exit 1; fi
+}
+reject "[$profile,$profile]"
+reject "[$profile,{\"remarks\":\"private-name\",\"inbounds\":[{\"protocol\":\"socks\"}],\"outbounds\":[{\"protocol\":\"invalid\"}]}]"
+reject '{"remarks":"private-name" "inbounds":[{"protocol":"socks"}],"outbounds":[{"protocol":"freedom"}]}'
+reject '{"remarks":"private-name","inbounds":[{"protocol":"socks"}],"outbounds":[{"protocol":"freedom","streamSettings":[]}]}'
+echo 'Xray JSON tests passed'
