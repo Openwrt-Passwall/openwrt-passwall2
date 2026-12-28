@@ -2171,7 +2171,7 @@ local function parse_xray_json(raw)
 	if written == true or written == #raw then
 		local assets = uci_get("@global_rules[0]", "v2ray_location_asset") or "/usr/share/v2ray/"
 		local core = api.get_app_path("xray")
-		local rc, output = api.exec_call("ucode /usr/share/passwall2/xray_json.uc parse " .. luci.util.shellquote(path) .. " " .. luci.util.shellquote(assets) .. " " .. luci.util.shellquote(core) .. " 2>/dev/null")
+		local rc, output = api.exec_call("lua /usr/share/passwall2/xray_json.lua parse " .. luci.util.shellquote(path) .. " " .. luci.util.shellquote(assets) .. " " .. luci.util.shellquote(core) .. " 2>/dev/null")
 		if rc == 0 then nodes = jsonParse(output) end
 	end
 	fs.unlink(path)

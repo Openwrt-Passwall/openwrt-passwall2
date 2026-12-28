@@ -1100,7 +1100,7 @@ function gen_config(var)
 			error("Unable to write private Xray configuration file")
 		end
 		var.asset_location = api.uci_get_c("@global_rules[0]", "v2ray_location_asset") or "/usr/share/v2ray/"
-		local status, result = api.exec_call("ucode /usr/share/passwall2/xray_json.uc generate " ..
+		local status, result = api.exec_call("lua /usr/share/passwall2/xray_json.lua generate " ..
 			api.util.shellquote(path) .. " " .. api.util.shellquote(jsonc.stringify(var)))
 		fs.unlink(path)
 		if status ~= 0 then error("Invalid Xray JSON client configuration") end
