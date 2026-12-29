@@ -14,10 +14,7 @@ local port_validate = function(self, value, t)
 	return value:gsub("-", ":")
 end
 
-local nodes_table = {}
-for k, e in ipairs(api.get_valid_nodes()) do
-	nodes_table[#nodes_table + 1] = e
-end
+local nodes_table = api.get_valid_nodes()
 
 local doh_validate = function(self, value, t)
 	if value ~= "" then
@@ -388,6 +385,7 @@ if current_node.protocol == "_shunt" then
 	local shunt_lua = loadfile("/usr/lib/lua/luci/model/cbi/passwall2/client/include/shunt_options.lua")
 	setfenv(shunt_lua, getfenv(1))(m, s, {
 		node = current_node,
+		node_list = api.get_node_list(nodes_table),
 		verify_option = s.fields["node"],
 		tab = "Shunt",
 		tab_desc = translate("Shunt Rule"),

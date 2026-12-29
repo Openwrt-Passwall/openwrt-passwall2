@@ -8,10 +8,7 @@ m = Map()
 
 m:appendTemplate("/cbi/nodes_listvalue_com")
 
-nodes_table = {}
-for k, e in ipairs(api.get_valid_nodes()) do
-	nodes_table[#nodes_table + 1] = e
-end
+nodes_table = api.get_valid_nodes()
 
 local normal_list = {}
 local balancing_list = {}
@@ -109,6 +106,7 @@ if (has_singbox or has_xray) and #nodes_table > 0 then
 			local shunt_lua = loadfile("/usr/lib/lua/luci/model/cbi/passwall2/client/include/shunt_options.lua")
 			setfenv(shunt_lua, getfenv(1))(m, s, {
 				node = current_node,
+				node_list = api.get_node_list(nodes_table),
 				verify_option = s.fields["node"],
 				tab = "Shunt",
 				tab_desc = translate("Shunt Rule"),
@@ -404,6 +402,7 @@ end
 
 local o_node = s.fields["node"]
 local o_socks = s2.fields["node"]
+o_socks.lv_static_choices = true
 for k, v in pairs(nodes_table) do
 	if #normal_list == 0 and #iface_list == 0 then
 		break
