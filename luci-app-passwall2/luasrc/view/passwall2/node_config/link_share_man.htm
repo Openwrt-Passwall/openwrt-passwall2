@@ -15,7 +15,7 @@ local vless_type = api.get_core("vless_type", {{has_xray,"xray"},{has_singbox,"s
 local hysteria2_type = api.get_core("hysteria2_type", {{has_singbox,"sing-box"}, {has_xray,"xray"}})
 local other_type = api.get_core("other_type", {{has_singbox,"sing-box"},{has_xray,"xray"}})
 
-local current_node = map:get(section)
+local current_node = self.section.val
 -%>
 <script src="<%=resource%>/view/<%=api.appname%>/qrcode.min.js"></script>
 <script type="text/javascript">//<![CDATA[
@@ -914,8 +914,9 @@ local current_node = map:get(section)
 		}
 		s.innerHTML = "";
 
-		const current_type = '<%=current_node.type or ""%>';
+		const current_type = getOption("<%=config%>", "<%=self.value%>", "type").value;
 		let switch_type = null;
+		let switch_protocol;
 
 		const opt = {
 			base: "cbid.<%=self.option%>.<%=self.value%>",
@@ -941,6 +942,10 @@ local current_node = map:get(section)
 			set: function (opt, val) {
 				if (!switch_type && opt == "type" && current_type != val) {
 					switch_type = val;
+					return;
+				}
+				if (switch_type && (opt === "singbox_protocol" || opt === "xray_protocol")) {
+					switch_protocol = val;
 					return;
 				}
 				var obj;
@@ -2138,17 +2143,26 @@ local current_node = map:get(section)
 		}
 
 		if (switch_type) {
-			sessionStorage.setItem("fromUrl", JSON.stringify({
+			const typeSelect = opt.get("type");
+			if (from_cache || !typeSelect || !Array.from(typeSelect.options).some(item => item.value === switch_type)) {
+				s.innerHTML = "<font color='red'><%:Error%></font>";
+				return false;
+			}
+			sessionStorage.setItem("passwall2:fromUrl:<%=self.value%>", JSON.stringify({
+				target: switch_type,
 				timestamp: Date.now(),
 				savetime: 60 * 1000,
 				link: link
 			}));
-			opt.set("type", switch_type);
-			return
+			// Preview the imported protocol too, so a saved special protocol cannot hide the required fields.
+			const params = { type: switch_type };
+			if (switch_protocol) params.protocol = switch_protocol;
+			pwPreview(params);
+			return;
 		}
 		if (!dom_prefix) {
 			s.innerHTML = "<font color='red'><%:Invalid Share URL Format%></font>";
-			sessionStorage.removeItem("fromUrl");
+			sessionStorage.removeItem("passwall2:fromUrl:<%=self.value%>");
 			return false;
 		}
 		if (opt.get(dom_prefix + 'port')) {
@@ -2156,7 +2170,7 @@ local current_node = map:get(section)
 			opt.get(dom_prefix + 'port').blur();
 		}
 		s.innerHTML = "<font color='green'><%:Import Finished %></font>";
-		sessionStorage.removeItem("fromUrl");
+		sessionStorage.removeItem("passwall2:fromUrl:<%=self.value%>");
 		return true;
 	}
 

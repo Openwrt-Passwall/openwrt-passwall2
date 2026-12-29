@@ -1927,6 +1927,50 @@ function set_default_cbi()
 	end
 end
 
+-- Override cfgvalue only for GET previews. On POST, CBI must compare submitted values with UCI.
+function cbi_preview(option, key, choices)
+	local http = require "luci.http"
+	local section = option.section.section
+	if http.getenv("REQUEST_METHOD") ~= "GET" or http.formvalue("cbi.submit") then
+		return option:formvalue(section) or option:cfgvalue(section)
+	end
+	local value = http.formvalue("pw_" .. key)
+	if type(value) == "string" and (not choices or choices[value]) then
+		option.cfgvalue = function() return value end
+		return value, true
+	end
+	return option:cfgvalue(section)
+end
+
+function cbi_preview_node(s, nodes)
+	local choices = {}
+	for _, node in ipairs(nodes) do
+		if node.protocol == "_shunt" then choices[node.id] = true end
+	end
+	local id, preview = cbi_preview(s.fields.node, "node", choices)
+	if preview and s.fields.mode then
+		-- Keep the ACL in per-node proxy mode so the shunt tab remains visible.
+		s.fields.mode.cfgvalue = function() return "1" end
+	end
+	return id
+end
+
+function cbi_preview_protocol(s, parent)
+	local option = s.fields.protocol
+	local choices = {}
+	for _, key in ipairs(option.keylist) do choices[key] = true end
+	local protocol, preview = cbi_preview(option, "protocol", choices)
+	-- Use the new core's default protocol unless the preview specifies one.
+	if not preview and require("luci.http").getenv("REQUEST_METHOD") == "GET"
+		and parent.val.type ~= s.map:get(s.section, "type") then
+		protocol = option.default or option.keylist[1]
+		option.cfgvalue = function() return protocol end
+	end
+	if not choices[protocol] then protocol = option.keylist[1] end
+	parent.val.protocol = protocol
+	return protocol
+end
+
 function set_type_cbi(s)
 	local cbi = require "luci.cbi"
 	local s1 = s.parent

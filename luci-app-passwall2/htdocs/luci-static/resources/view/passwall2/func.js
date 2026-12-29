@@ -56,6 +56,14 @@ function get_current_url() {
 	return window.location.origin + window.location.pathname;
 }
 
+// Keep only the current preview choices so a new node does not inherit the previous rule group.
+function pwPreview(params) {
+	const url = new URL(window.location.href);
+	["node", "type", "protocol", "shunt_group"].forEach(key => url.searchParams.delete("pw_" + key));
+	Object.keys(params).forEach(key => url.searchParams.set("pw_" + key, params[key]));
+	window.location.replace(url.toString());
+}
+
 function getOption(config, section, opt) {
 	let obj;
 	const id = `cbid.${config}.${section}.${opt}`;
