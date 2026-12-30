@@ -19,29 +19,13 @@ permissions:
 jobs:
   acl-regression:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
-      - name: Install test runtimes
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends lua5.1 busybox
-      - name: Check Lua and OpenWrt shell syntax
-        shell: bash
-        run: |
-          set -euo pipefail
-          while IFS= read -r -d '' file; do
-            luac5.1 -p "$file"
-          done < <(git ls-files -z -- '*.lua')
-          while IFS= read -r -d '' file; do
-            if head -n 1 "$file" | grep -q '^#!.*sh'; then
-              busybox ash -n "$file"
-            fi
-          done < <(git ls-files -z -- '*.sh' '*/etc/init.d/*' '*/etc/hotplug.d/*')
-      - name: Run ACL generation and firewall regression tests
-        run: |
-          lua5.1 tests/acl_regression.lua
-          bash tests/acl_startup_regression.sh
-          bash tests/acl_firewall_regression.sh
-          busybox ash tests/acl_startup_regression.sh
-          busybox ash tests/acl_firewall_regression.sh
+        with:
+          persist-credentials: false
+      - name: Primary - OpenWrt 25.12.7
+        run: bash tests/run-openwrt-regressions.sh 25.12.7
+      - name: Backward compatibility - OpenWrt 24.10.5
+        if: always()
+        run: bash tests/run-openwrt-regressions.sh 24.10.5
