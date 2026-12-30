@@ -878,7 +878,9 @@ acl_node() {
 		if [ "${flag}" = "acl_default" ]; then
 			set_cache_var "ACL_${flag}_node" "$node"
 			set_cache_var "ACL_${flag}_node_socks_port" "$socks_port"
-			run_new_dnsmasq=$(config_n_get @global[0] dns_redirect 1)
+			# A shared core started only for ACLs must not rewrite the
+			# router-wide DNS configuration when the global proxy is off.
+			[ "$ENABLED_DEFAULT_ACL" = "1" ] && run_new_dnsmasq=$(config_n_get @global[0] dns_redirect 1)
 			if [ "${run_new_dnsmasq}" != "1" ]; then
 				#Rewrite the default DNS service configuration
 				#Modify the default dnsmasq service
@@ -925,13 +927,19 @@ start() {
 	export ENABLE_DEPRECATED_GEOIP=true
 	export SS_SYSTEM_DNS_RESOLVER_FORCE_BUILTIN=1
 	ulimit -n 65535
-	start_haproxy
-	start_socks
 	nftflag=0
 	USE_TABLES=""
 	check_run_environment
+	# Validate ACL configuration before starting services or installing rules.
+	if [ -n "$USE_TABLES" ]; then
+		ACL_JSON=$(lua "$APP_PATH/app_acl.lua" 2>>"$LOG_FILE") || {
+			log 0 "Unable to generate access control configuration; startup cancelled."
+			return 1
+		}
+	fi
+	start_haproxy
+	start_socks
 	[ -n "$USE_TABLES" ] && {
-		ACL_JSON=$(lua $APP_PATH/app_acl.lua)
 		[ ! -f ${TMP_ACL_PATH}/acl_node_acl_default ] && ENABLED_DEFAULT_ACL=0
 		local acl_node_num=$(jsonfilter -s "${ACL_JSON}" -e '$.node_order[*]' | wc -l)
 

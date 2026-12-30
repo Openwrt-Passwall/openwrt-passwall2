@@ -21,6 +21,16 @@ function add_args(t, k, v)
 	table.insert(t, k .. "=" .. '"' .. v .. '"')
 end
 
+-- Allocate listeners only when a core will actually be started. A shared
+-- global node may be enabled by more than one ACL, but must be queued once.
+local function schedule_node(flag, n)
+	if n.redir_port then return end
+	n.redir_port = assert(api.get_new_port(), "Unable to allocate redirect port for " .. flag)
+	n.dns_port = assert(api.get_new_port(), "Unable to allocate DNS port for " .. flag)
+	n.enabled = "1"
+	L.node_order[#L.node_order + 1] = flag
+end
+
 function init_acl()
 	if true then
 		-- Get Default AC
@@ -31,8 +41,8 @@ function init_acl()
 		D.tcp_redir_ports = uci_get("@global_forwarding[0]", "tcp_redir_ports")
 		D.udp_redir_ports = uci_get("@global_forwarding[0]", "udp_redir_ports")
 		D.node = uci_get("@global[0]", "node")
-		D.local_proxy = uci_get("@global[0]", "localhost_proxy")
-		D.client_proxy = uci_get("@global[0]", "client_proxy")
+		D.local_proxy = "0"
+		D.client_proxy = "0"
 		if D.node then
 			local node = uci_get(D.node)
 			if node and node[".type"] == "nodes" then
@@ -43,8 +53,6 @@ function init_acl()
 					loglevel = uci_get("@global[0]", "loglevel") or "warn",
 					socks_listen = uci_get("@global[0]", "node_socks_bind_local") == "0" and "0.0.0.0" or "127.0.0.1",
 					socks_port = uci_get("@global[0]", "node_socks_port"),
-					redir_port = api.get_new_port(),
-					dns_port = api.get_new_port(),
 					direct_dns_query_strategy = uci_get("@global[0]", "direct_dns_query_strategy") or "UseIP",
 					remote_dns_protocol = uci_get("@global[0]", "remote_dns_protocol") or "tcp",
 					remote_dns_detour = uci_get("@global[0]", "remote_dns_detour") or "remote",
@@ -56,9 +64,11 @@ function init_acl()
 					remote_fakedns = uci_get("@global[0]", "remote_fakedns") or "0",
 				}
 				L.node[D.flag] = n
-				D.use = D.flag
 				if n.enabled == "1" then
-					L.node_order[#L.node_order + 1] = D.flag
+					D.local_proxy = uci_get("@global[0]", "localhost_proxy")
+					D.client_proxy = uci_get("@global[0]", "client_proxy")
+					schedule_node(D.flag, n)
+					D.use = D.flag
 				end
 			end
 		end
@@ -83,17 +93,16 @@ function init_acl()
 				if o.mode == "0" then
 					a.tcp_no_redir_ports = "1:65535"
 					a.udp_no_redir_ports = "1:65535"
-				elseif o.mode == "2" then
-					local U = L.node[D.use]
-					if U.enabled == "0" then
-						U.enabled = "1"
-						D.local_proxy = "0"
-						D.client_proxy = "0"
-					end
-					a.use = D.use
 				end
 				if a.tcp_no_redir_ports == "1:65535" and a.udp_no_redir_ports == "1:65535" then
 					a.node = nil
+				elseif o.mode == "2" then
+					-- The global node is authoritative in this mode, even if a
+					-- previously selected per-ACL node remains in UCI.
+					local shared = assert(L.node[D.flag], "ACL " .. a.flag .. " requires a valid global node")
+					schedule_node(D.flag, shared)
+					a.node = nil
+					a.use = D.flag
 				end
 				if a.node then
 					local node = uci_get(a.node)
@@ -103,8 +112,6 @@ function init_acl()
 							enabled = "1",
 							log = o.log or "0",
 							loglevel = o.loglevel or "warn",
-							redir_port = api.get_new_port(),
-							dns_port = api.get_new_port(),
 							direct_dns_query_strategy = o.direct_dns_query_strategy,
 							remote_dns_protocol = o.remote_dns_protocol,
 							remote_dns_detour = o.remote_dns_detour,
@@ -117,9 +124,7 @@ function init_acl()
 						}
 						L.node[a.flag] = n
 						a.use = a.flag
-						if n.enabled == "1" then
-							L.node_order[#L.node_order + 1] = a.flag
-						end
+						schedule_node(a.flag, n)
 					end
 				end
 				L.acl[#L.acl + 1] = a
