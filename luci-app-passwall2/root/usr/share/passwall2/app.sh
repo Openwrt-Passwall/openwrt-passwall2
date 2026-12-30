@@ -746,7 +746,10 @@ start_haproxy() {
 	[ "$(config_n_get @global_haproxy[0] balancing_enable 0)" != "1" ] && return
 	haproxy_path=$TMP_PATH/haproxy
 	haproxy_conf="config.cfg"
-	lua $APP_PATH/haproxy.lua -path ${haproxy_path} -conf ${haproxy_conf}
+	lua "$APP_PATH/haproxy.lua" -path "$haproxy_path" -conf "$haproxy_conf" || {
+		log 0 "HAProxy configuration generation failed."
+		return 1
+	}
 	ln_run 0 "$(first_type haproxy)" haproxy "/dev/null" -f "${haproxy_path}/${haproxy_conf}"
 }
 
