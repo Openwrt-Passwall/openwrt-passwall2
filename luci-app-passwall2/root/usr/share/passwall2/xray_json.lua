@@ -28,7 +28,8 @@ end
 
 local function decode(raw)
 	-- Use LuCI's parser for syntax and nesting limits. dkjson alone accepts
-	-- missing commas, while converting through jsonc.get loses nulls and {}.
+	-- missing commas. Avoid parser:get() here: both {} and [] become empty
+	-- Lua tables, and null becomes nil, dropping keys and trailing elements.
 	assert(jsonc.new():parse(raw))
 	local value, pos, err = json.decode(raw, 1, json.null, object_mt, array_mt)
 	assert(not err and not raw:find("%S", pos) and type(value) == "table")
