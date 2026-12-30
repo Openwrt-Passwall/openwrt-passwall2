@@ -43,7 +43,7 @@ lua() {
 start_haproxy() { record haproxy; }
 start_socks() { record socks; }
 set_cache_var() { :; }
-source() { record firewall; }
+printf 'record firewall\n' > "$APP_PATH/nftables.sh"
 sysctl() { record sysctl; }
 run_process_queue() { record queue; }
 start_crontab() { record cron; }

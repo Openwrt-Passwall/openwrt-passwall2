@@ -9,6 +9,11 @@ end
 
 local function run(global_enabled, global_node, rules, extra)
 	local files, cache, result = {}, {}, nil
+	if extra == "stale" then
+		files["/mock/a/source_list"] = "ip:192.0.2.99"
+		files["/mock/a/var"] = 'node="old"\n'
+		files["/mock/acl_node_a"] = 'node="old" '
+	end
 	local next_port = 2000
 	local global = {enabled = global_enabled, node = global_node,
 		acl_enable = "1", localhost_proxy = "1", client_proxy = "1"}
@@ -37,14 +42,18 @@ local function run(global_enabled, global_node, rules, extra)
 		end,
 		parseDNS = function() return "1.1.1.1", 53 end,
 		set_cache_var = function(k, v) cache[k] = v end,
-		iprange = function() return false end,
-		ip_or_mac = function() return "ip" end
+		iprange = function(value) return value == "192.0.2.1-192.0.2.5" end,
+		ip_or_mac = function(value)
+			if value:match("^192%.0%.2%.%d+$") then return "ip" end
+			if value == "00:11:22:33:44:55" then return "mac" end
+			return ""
+		end
 	}
 	local old_open, old_print = io.open, print
 	package.loaded["luci.passwall2.api"] = api
 	io.open = function(path, mode)
-		assert(mode == "a")
-		files[path] = files[path] or ""
+		assert(mode == "a" or mode == "w")
+		files[path] = mode == "w" and "" or files[path] or ""
 		return {
 			write = function(_, data) files[path] = files[path] .. data end,
 			close = function() end
@@ -116,4 +125,34 @@ end
 local ok3, err3, result3 = run("0", nil, {rule("a", "0", "other"), rule("b", "2", nil, true)})
 check(ok3, tostring(err3))
 check(#result3.node_order == 0, "bypassed ACLs must not start a proxy")
+for _, source in ipairs({{"invalid"}, {"192.0.2.10", "invalid"}, {"ipset:"}, {12}}) do
+	local a = rule("a", "1", "other")
+	a.sources = source
+	local success, why, _, generated = run("0", "main", {a})
+	check(not success and tostring(why):find("source", 1, true), "invalid source not diagnosed")
+	check(next(generated) == nil, "invalid source generated partial configuration")
+end
+
+for _, source in ipairs({{}, "", "192.0.2.10", {"192.0.2.10", "ipset:lanlist", "192.0.2.1-192.0.2.5", "00:11:22:33:44:55"}}) do
+	local a = rule("a", "1", "other")
+	a.sources = source
+	local success, why, _, generated = run("0", "main", {a})
+	check(success, tostring(why))
+	local expected = #source == 0 and "any" or type(source) == "string" and "ip:192.0.2.10"
+		or "ip:192.0.2.10\nipset:lanlist\niprange:192.0.2.1-192.0.2.5\nmac:00:11:22:33:44:55"
+	check(generated["/mock/a/source_list"] == expected, "source selection changed")
+end
+
+for _, missing in ipairs({"missing", "invalid", ""}) do
+	local success, why, _, generated = run("0", "main", {rule("a", "1", missing)})
+	check(not success and tostring(why):find("node", 1, true), "explicit proxy without valid node not diagnosed")
+	check(next(generated) == nil, "invalid node generated partial configuration")
+end
+
+local success, why, _, generated = run("0", "main", {rule("a", "1", "other")}, "stale")
+check(success, tostring(why))
+check(generated["/mock/a/source_list"] == "ip:192.0.2.10", "stale source filter retained")
+check(not generated["/mock/a/var"]:find('node="old"', 1, true), "stale ACL variable retained")
+check(not generated["/mock/acl_node_a"]:find('node="old"', 1, true), "stale core arguments retained")
+
 print("PASS: " .. count .. " ACL scenarios")
