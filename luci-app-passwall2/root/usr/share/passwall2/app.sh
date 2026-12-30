@@ -751,6 +751,9 @@ start_haproxy() {
 		return 1
 	}
 	ln_run 0 "$(first_type haproxy)" haproxy "/dev/null" -f "${haproxy_path}/${haproxy_conf}"
+	if [ "$(config_n_get @global_haproxy[0] balancingStrategy roundrobin)" = "smart" ]; then
+		ln_run 0 lua haproxy_smart /dev/null "$APP_PATH/haproxy_smart.lua" "$haproxy_path" "$(config_n_get @global_haproxy[0] health_check_inter 60)"
+	fi
 }
 
 run_copy_dnsmasq() {

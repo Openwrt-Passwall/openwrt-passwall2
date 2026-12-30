@@ -57,3 +57,81 @@ local shared = generate()
 assert(select(2, shared:gsub("track passwall2_health_checks/check_1", "")) == 2)
 assert(select(2, shared:gsub("server check_1 ", "")) == 1)
 print("PASS HAProxy regeneration, weights, endpoints, backup and shared checks")
+
+local function save(name, value)
+	local f = assert(io.open(dir .. "/" .. name, "w"))
+	f:write(value)
+	f:close()
+end
+for _, strategy in ipairs({"roundrobin","leastconn","random","source"}) do
+	settings.balancingStrategy = strategy
+	local legacy = generate()
+	assert(legacy:find("balance " .. strategy .. "\n", 1, true))
+	assert(not legacy:find("level admin") and legacy:find("31001 weight 1 ", 1, true))
+end
+settings.balancingStrategy = "smart"
+local smart = generate()
+assert(smart:find("balance roundrobin") and smart:find("mode 600 level admin"))
+assert(smart:find("31001 weight 51 ", 1, true) and smart:find("31003 weight 255 ", 1, true))
+assert(smart:find("31002 weight 256 ", 1, true))
+save("shared.cfg", smart)
+local worker = assert(loadfile("luci-app-passwall2/root/usr/share/passwall2/haproxy_smart.lua"))
+local saved = arg
+arg = {}
+local logic = worker()
+arg = saved
+local nodes = logic.targets(smart)
+local key = "1181/M1-127.0.0.1:31001"
+assert(nodes[key].probe == "passwall2_health_checks/check_1")
+assert(not nodes["1181/B1-::1:31002"])
+local function tick(status, weight, duration, failures, expected, reject)
+	local csv = "# pxname,svname,status,weight,chkfail,check_duration,\n" ..
+		"1181,M1-127.0.0.1:31001," .. status .. "," .. weight .. ",,,\n" ..
+		"passwall2_health_checks,check_1," .. status .. ",1," .. failures .. "," .. duration .. ",\n"
+	local command
+	logic.adjust(nodes, csv, function(s) assert(not command); command=s; return not reject end)
+	assert(command == (expected and "set server " .. key .. " weight " .. expected),
+		tostring(command) .. " expected " .. tostring(expected))
+end
+tick("UP",51,100,0)
+tick("UP",51,1000,0,13)
+tick("UP",13,100,0,19)
+tick("UP",51,100,1,26)
+tick("DOWN",0,0,2)
+tick("MAINT",0,10,2)
+tick("UP",51,100,2,5,true)
+tick("UP",51,100,2,5)
+tick("UP",5,100,2,11)
+tick("UP",50,100,2,51)
+tick("DRAIN",0,100,2)
+tick("UP",0,100,2)
+tick("UP",51,"",2)
+logic.adjust(nodes, "broken", function() error("invalid snapshot") end)
+settings.health_check_type = "tcp"
+rows[#rows] = nil
+local tcp = generate()
+assert(logic.targets(tcp)[key].probe == key)
+assert(generate() == tcp)
+print("PASS smart and legacy strategies, shared checks, latency, failures, gradual recovery and manual states")
+for base = 1, 256 do
+	local group = {[key]={base=base, probe=key}}
+	local weight = base
+	for round = 1, 12 do
+		local prior = weight
+		local ms = round == 1 and 5000 or 20
+		local csv = "# pxname,svname,status,weight,chkfail,check_duration,\n" ..
+			"1181,M1-127.0.0.1:31001,UP," .. prior .. ",0," .. ms .. ",\n"
+		logic.adjust(group, csv, function(command)
+			weight = assert(tonumber(command:match(" weight (%d+)$")))
+			return true
+		end)
+		assert(weight >= 1 and weight <= base)
+		if round == 1 then
+			assert(weight == math.max(1, math.floor(base * 0.1 + 0.5)))
+		else
+			assert(weight >= prior and weight - prior <= math.ceil(base / 10))
+		end
+	end
+	assert(weight == base)
+end
+print("PASS all 256 base weights across 3072 degradation/recovery samples")
