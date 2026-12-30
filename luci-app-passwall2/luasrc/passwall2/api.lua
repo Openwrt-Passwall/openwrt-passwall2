@@ -48,6 +48,8 @@ i18n.setlanguage(lang)
 
 function echolog(...)
 	local result = table.concat({...}, " ")
+	-- Subscription URLs may contain credentials in the path or query.
+	result = result:gsub("[Hh][Tt][Tt][Pp][Ss]?://%S+", "[URL]")
 	local f, err = io.open(LOG_FILE, "a")
 	if f and err == nil then
 		f:write(result .. "\n")
