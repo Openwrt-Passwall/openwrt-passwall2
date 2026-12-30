@@ -1044,6 +1044,15 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 						end
 						result.tls_pinSHA256 = params.pcs
 						result.tls_CertByName = params.vcn
+						-- SNI spoofing query params (custom xray-core fork); absent in standard links.
+						-- Only plain TLS accepts them (the fork's REALITY config has no spoof fields).
+						local spoof_domain = params.spoof
+						if spoof_domain and spoof_domain ~= "" and params.security == "tls" then
+							result.tls_spoof = spoof_domain
+							result.tls_spoof_method = params.spoofMethod or params.spoofmethod or "wrong-sequence"
+							result.tls_spoof_count = params.spoofCount or params.spoofcount or "1"
+							result.tls_spoof_ttl = params.spoofTTL or params.spoofttl or nil
+						end
 						if params.security == "reality" then
 							result.reality = "1"
 							result.reality_publicKey = params.pbk or nil

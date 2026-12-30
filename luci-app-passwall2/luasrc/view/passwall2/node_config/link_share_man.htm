@@ -520,9 +520,24 @@ local current_node = self.section.val
 				params += opt.query("pcs", dom_prefix + "tls_pinSHA256");
 				params += opt.query("vcn", dom_prefix + "tls_CertByName");
 				params += opt.query("ech", dom_prefix + "ech_config");
+				// SNI spoof (custom Xray core). decoy222 cannot be combined with TCP Fast Open, so tfo is dropped for it.
+				var v_spoof = opt.get(dom_prefix + "tls_spoof");
+				var v_spoof_val = v_spoof ? v_spoof.value.trim() : "";
+				if (v_security === "tls" && v_spoof_val !== "") {
+					var v_sm = opt.get(dom_prefix + "tls_spoof_method");
+					var v_method = v_sm ? v_sm.value : "";
+					params += "&spoof=" + encodeURIComponent(v_spoof_val);
+					if (v_method) params += "&spoofMethod=" + encodeURIComponent(v_method);
+					var v_sc = opt.get(dom_prefix + "tls_spoof_count");
+					if (v_sc && v_sc.value.trim() !== "" && v_sc.value.trim() !== "1") params += "&spoofCount=" + encodeURIComponent(v_sc.value.trim());
+					var v_st = opt.get(dom_prefix + "tls_spoof_ttl");
+					if ((v_method === "low-ttl" || v_method === "decoy222") && v_st && v_st.value.trim() !== "") params += "&spoofTTL=" + encodeURIComponent(v_st.value.trim());
+				}
 			}
 
-			opt.get(dom_prefix + "tcp_fast_open")?.checked && (params += "&tfo=1");
+			var v_decoy = opt.get(dom_prefix + "tls_spoof_method");
+			var v_tfo_ok = !(v_decoy && v_decoy.value === "decoy222" && opt.get(dom_prefix + "tls_spoof") && opt.get(dom_prefix + "tls_spoof").value.trim() !== "");
+			(opt.get(dom_prefix + "tcp_fast_open")?.checked && v_tfo_ok) && (params += "&tfo=1");
 			if (opt.get(dom_prefix + "use_finalmask")?.checked) {
 				params += opt.query("fm", dom_prefix + "finalmask");
 			}
@@ -1213,6 +1228,11 @@ local current_node = self.section.val
 						opt.set(dom_prefix + 'ech_config', queryParam.ech || '');
 						opt.set(dom_prefix + 'tls_pinSHA256', queryParam.pcs || '');
 						opt.set(dom_prefix + 'tls_CertByName', queryParam.vcn || '');
+						// SNI spoof (custom Xray core): spoof, spoofMethod, spoofCount, spoofTTL
+						opt.set(dom_prefix + 'tls_spoof', queryParam.spoof || '');
+						opt.set(dom_prefix + 'tls_spoof_method', queryParam.spoofMethod || 'wrong-sequence');
+						opt.set(dom_prefix + 'tls_spoof_count', queryParam.spoofCount || '1');
+						opt.set(dom_prefix + 'tls_spoof_ttl', queryParam.spoofTTL || '');
 					}
 
 					if (queryParam.security == "reality") {

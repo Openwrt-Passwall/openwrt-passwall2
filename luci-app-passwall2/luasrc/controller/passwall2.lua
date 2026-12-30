@@ -348,15 +348,21 @@ function urltest_node()
 	local id = http.formvalue("id")
 	local e = {}
 	e.index = index
-	local result = luci.sys.exec(string.format("/usr/share/passwall2/test.sh url_test_node %s %s", id, "urltest_node"))
-	local code = tonumber(luci.sys.exec("echo -n '" .. result .. "' | awk -F ':' '{print $1}'") or "0")
-	if code ~= 0 then
-		local use_time = luci.sys.exec("echo -n '" .. result .. "' | awk -F ':' '{print $2}'")
-		if use_time:find("%.") then
-			e.use_time = string.format("%.2f", use_time * 1000)
-		else
-			e.use_time = string.format("%.2f", use_time / 1000)
-		end
+	-- Node ids are uci section names; reject anything else before it reaches the shell.
+	if not id or not id:match("^[%w_%-]+$") then
+		e.error = "invalid node id"
+		http_write_json(e)
+		return
+	end
+	local result = luci.sys.exec(string.format("/usr/share/passwall2/test.sh url_test_node %s %s", id, "urltest_node")) or ""
+	-- test.sh prints "<http_code>:<time_pretransfer seconds>". Anything else is a failed test.
+	local code, time = result:match("^%s*(%d+):([%d%.]+)")
+	code = tonumber(code)
+	if code and code ~= 0 and tonumber(time) then
+		local seconds = tonumber(time)
+		e.use_time = string.format("%.2f", seconds * 1000)
+	elseif result ~= "" then
+		e.error = "url test failed"
 	end
 	http_write_json(e)
 end

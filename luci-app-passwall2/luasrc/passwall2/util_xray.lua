@@ -47,6 +47,56 @@ for i, v in ipairs(cipherSuites) do
 end
 ]]--
 
+-- SNI spoofing fields for the custom xray-core fork (magic_v2ray).
+-- Returns {} when no spoof domain is set, so nothing is emitted for stock nodes.
+-- spoofTTL is only valid for "low-ttl" and "decoy222"; it is omitted when empty so
+-- the core default applies (low-ttl: 3, decoy222: measured automatically).
+local SPOOF_METHODS = {
+	["wrong-sequence"] = true,
+	["wrong-checksum"] = true,
+	["wrong-ack"] = true,
+	["wrong-md5"] = true,
+	["wrong-timestamp"] = true,
+	["low-ttl"] = true,
+	["decoy222"] = true,
+}
+
+-- decoy222 cannot run on a socket with TCP Fast Open (the core rejects it), so it is never combined.
+-- Keyed on the method alone so it matches the UI, which hides the TCP Fast Open option for decoy222.
+local function is_decoy222(node)
+	return node.tls_spoof_method == "decoy222"
+end
+
+local function get_spoof_fields(node)
+	local domain = api.trim(node.tls_spoof or "")
+	if domain == "" then return {} end
+
+	local method = node.tls_spoof_method
+	if method == nil or method == "" then method = "wrong-sequence" end
+	if not SPOOF_METHODS[method] then
+		error("Invalid SNI spoof method '" .. tostring(method) .. "' for node " .. tostring(node.remarks or node.address), 0)
+	end
+
+	local count = 1
+	if node.tls_spoof_count and node.tls_spoof_count ~= "" then
+		count = tonumber(node.tls_spoof_count)
+		if not count or count < 1 or count ~= math.floor(count) then
+			error("Invalid SNI spoof count '" .. tostring(node.tls_spoof_count) .. "' for node " .. tostring(node.remarks or node.address), 0)
+		end
+	end
+
+	local fields = { spoof = domain, spoofMethod = method, spoofCount = math.floor(count) }
+	if method == "low-ttl" or method == "decoy222" then
+		local ttl = tonumber(node.tls_spoof_ttl)
+		if ttl and ttl >= 1 and ttl <= 255 and ttl == math.floor(ttl) then
+			fields.spoofTTL = math.floor(ttl)
+		elseif node.tls_spoof_ttl and node.tls_spoof_ttl ~= "" then
+			error("Invalid SNI spoof TTL '" .. tostring(node.tls_spoof_ttl) .. "' (must be 1-255)", 0)
+		end
+	end
+	return fields
+end
+
 function gen_outbound(flag, node, tag, proxy_table)
 	local result = nil
 	if node then
@@ -174,7 +224,7 @@ function gen_outbound(flag, node, tag, proxy_table)
 				sockopt = {
 					mark = 255,
 					domainStrategy = node.domain_strategy or "UseIP",
-					tcpFastOpen = (node.tcp_fast_open == "1") and true or nil,
+					tcpFastOpen = (node.tcp_fast_open == "1" and not is_decoy222(node)) and true or nil,
 					tcpMptcp = (node.tcpMptcp == "1") and true or nil,
 					happyEyeballs = (node.happy_eyeballs == "1") and {
 						TryDelayMs = 250,
@@ -441,7 +491,9 @@ function gen_outbound(flag, node, tag, proxy_table)
 							maxConnectionReceiveWindow = tonumber(node.hysteria2_conn_recv_win) and tonumber(node.hysteria2_conn_recv_win)*1048576 or nil,
 						}
 					end
-					if fragment and fragment_table and ({raw=1, ws=1, httpupgrade=1, grpc=1, xhttp=1})[TP] then
+					-- decoy222 writes its fake packet on the bare TCP connection, so the fragment mask is skipped (same as the fork's helper.js)
+					local decoy222_active = is_decoy222(node)
+					if fragment and fragment_table and not decoy222_active and ({raw=1, ws=1, httpupgrade=1, grpc=1, xhttp=1})[TP] then
 						finalmask.tcp = finalmask.tcp or {}
 						finalmask.tcp[#finalmask.tcp+1] = api.clone(fragment_table)
 					end
@@ -508,6 +560,18 @@ function gen_outbound(flag, node, tag, proxy_table)
 					result.streamSettings = result.streamSettings or {}
 					result.streamSettings.finalmask = fm
 				end
+			end
+		end
+
+		-- Spoof fields exist only in the fork's TLSConfig (tlsSettings); REALITY does not accept them.
+		local spoof_fields = get_spoof_fields(node)
+		if next(spoof_fields) then
+			local tls_settings = result.streamSettings and result.streamSettings.tlsSettings
+			if not tls_settings then
+				error("SNI spoof requires plain TLS (not REALITY) on node " .. tostring(node.remarks or node.address), 0)
+			end
+			for k, v in pairs(spoof_fields) do
+				tls_settings[k] = v
 			end
 		end
 
@@ -941,7 +1005,7 @@ function gen_config_server(node)
 						return api.cleanEmptyTables(finalmask)
 					end)(),
 					sockopt = {
-						tcpFastOpen = (node.tcp_fast_open == "1") and true or nil,
+						tcpFastOpen = (node.tcp_fast_open == "1" and not is_decoy222(node)) and true or nil,
 						acceptProxyProtocol = (node.acceptProxyProtocol and node.acceptProxyProtocol == "1") and true or false
 					}
 				}

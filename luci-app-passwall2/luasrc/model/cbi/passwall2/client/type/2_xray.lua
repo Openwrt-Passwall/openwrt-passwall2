@@ -498,6 +498,31 @@ o:depends({ tls = true, reality = false })
 o:depends({ protocol = "hysteria2" })
 o:depends({ protocol = "masque" })
 
+-- SNI spoofing (custom xray-core fork, e.g. magic_v2ray). Stock xray-core silently ignores these fields.
+o = s:option(Value, "tls_spoof", translate("Spoof SNI"), translate("Fake SNI sent before the real handshake. Needs an Xray build with spoof support (set it under App Update > Xray App Path). Plain TLS only, not REALITY."))
+o:depends({ tls = true, reality = false })
+
+o = s:option(ListValue, "tls_spoof_method", translate("Spoof method"))
+o.default = "wrong-sequence"
+o:value("wrong-sequence", "wrong-sequence")
+o:value("wrong-checksum", "wrong-checksum")
+o:value("wrong-ack", "wrong-ack")
+o:value("wrong-md5", "wrong-md5")
+o:value("wrong-timestamp", "wrong-timestamp")
+o:value("low-ttl", "low-ttl")
+o:value("decoy222", "decoy222 (non-root)")
+o:depends({ tls = true, reality = false })
+
+o = s:option(Value, "tls_spoof_count", translate("Spoof count"))
+o.datatype = "uinteger"
+o.default = "1"
+o:depends({ tls = true, reality = false })
+
+o = s:option(Value, "tls_spoof_ttl", translate("Spoof TTL"), translate("low-ttl and decoy222 only: IP TTL of the fake packet, lower than the hop count to the server. Empty: measured automatically."))
+o.datatype = "range(1,255)"
+o:depends({ tls = true, reality = false, tls_spoof_method = "low-ttl" })
+o:depends({ tls = true, reality = false, tls_spoof_method = "decoy222" })
+
 o = s:option(Flag, "tls_certificate", translate("TLS Certificate (PEM)"))
 o.default = "0"
 o:depends({ tls = true, reality = false })
@@ -893,7 +918,13 @@ if #protocols > 0 then
 			s.fields["domain_strategy"]:depends(strategy_depends)
 
 			if v ~= "hysteria2" then
-				s.fields["tcp_fast_open"]:depends({ protocol = v })
+				-- TCP Fast Open is hidden for decoy222: the core rejects the combination.
+				s.fields["tcp_fast_open"]:depends({ protocol = v, tls_spoof_method = "wrong-sequence" })
+				s.fields["tcp_fast_open"]:depends({ protocol = v, tls_spoof_method = "wrong-checksum" })
+				s.fields["tcp_fast_open"]:depends({ protocol = v, tls_spoof_method = "wrong-ack" })
+				s.fields["tcp_fast_open"]:depends({ protocol = v, tls_spoof_method = "wrong-md5" })
+				s.fields["tcp_fast_open"]:depends({ protocol = v, tls_spoof_method = "wrong-timestamp" })
+				s.fields["tcp_fast_open"]:depends({ protocol = v, tls_spoof_method = "low-ttl" })
 				s.fields["tcpMptcp"]:depends({ protocol = v })
 			end
 		end

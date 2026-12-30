@@ -1356,6 +1356,17 @@ local function cache_update_digests(app_name, assets)
 	fs.writefile(CACHE_PATH .. "/update_" .. app_name .. ".json", jsonc.stringify(digests))
 end
 
+-- Custom Xray core (App Path other than the default): updates come from the
+-- xray-magic-builds release feed instead of the official Xray release.
+local CUSTOM_XRAY_RELEASE_URL = "https://api.github.com/repos/gr219/xray-magic-builds/releases/latest"
+local CUSTOM_XRAY_ARCH = { x86_64 = "amd64", aarch64 = "arm64" }
+
+-- Build commit of an Xray binary from its version line, "" when it cannot be read.
+local function get_xray_commit(path)
+	local out = sys.exec(string.format("%s version 2>/dev/null | head -1", util.shellquote(path)))
+	return out:match("%s(%x+)%s%(go") or ""
+end
+
 function to_check(arch, app_name)
 	local result = check_path(app_name)
 	if result.code ~= 0 then
@@ -1364,7 +1375,13 @@ function to_check(arch, app_name)
 
 	if not arch or arch == "" then arch = auto_get_arch() end
 
-	local file_tree = com[app_name].file_tree[arch] or default_file_tree[arch] or ""
+	local custom_core = app_name == "xray" and result.app_path ~= com.xray.default_path
+	local file_tree
+	if custom_core then
+		file_tree = CUSTOM_XRAY_ARCH[arch] or ""
+	else
+		file_tree = com[app_name].file_tree[arch] or default_file_tree[arch] or ""
+	end
 
 	if file_tree == "" then
 		return {
@@ -1375,7 +1392,7 @@ function to_check(arch, app_name)
 
 	local local_version = get_app_version(app_name)
 	local match_file_name = string.format(com[app_name].match_fmt_str, file_tree)
-	local json = get_api_json(com[app_name]:get_url())
+	local json = get_api_json(custom_core and CUSTOM_XRAY_RELEASE_URL or com[app_name]:get_url())
 
 	if #json > 0 then
 		json = json[1]
@@ -1392,7 +1409,18 @@ function to_check(arch, app_name)
 	if com[app_name].remote_version_str_replace then
 		remote_version = remote_version:gsub(com[app_name].remote_version_str_replace, "")
 	end
+	if custom_core then
+		-- custom tags look like v26.12.22-magic.272c8b2; compare only the Xray version
+		remote_version = remote_version:gsub("%-magic%..*$", "")
+	end
 	local has_update = compare_versions(local_version:match("[^v]+"), "<", remote_version:match("[^v]+"))
+	if custom_core then
+		-- Custom cores are rebuilt from the same Xray version, so compare the build commit:
+		-- `xray version` prints it (e.g. "... 272c8b2 (go1.27.5 ...)"), the release tag ends with "-magic.<sha>".
+		local local_commit = get_xray_commit(result.app_path)
+		local remote_commit = (json.tag_name or ""):match("%-magic%.(%x+)$") or ""
+		has_update = local_commit == "" or remote_commit == "" or local_commit:lower() ~= remote_commit:lower()
+	end
 --[[
 	if not has_update then
 		return {
