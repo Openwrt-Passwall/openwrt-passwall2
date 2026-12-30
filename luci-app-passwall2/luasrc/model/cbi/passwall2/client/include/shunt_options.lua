@@ -81,9 +81,8 @@ local function add_option(class, option_name, option_title, option_desc)
 		a.write = get_write()
 		a.remove = get_remove()
 	end
-	if verify_option then
-		a:depends(verify_option.option, current_node_id)
-	end
+	-- The main and ACL pages rebuild the whole shunt tab for the previewed node.
+	-- Show its options with the table and check the target node only when writing.
 	return a
 end
 
@@ -149,7 +148,9 @@ for k, v in pairs(groups) do
 	shunt_group:value(k)
 end
 
-local shunt_group_val = m:get(current_node_id, "shunt_group") or ""
+-- An empty value explicitly selects the default group.
+groups[""] = true
+local shunt_group_val = api.cbi_preview(shunt_group, "shunt_group", groups) or ""
 shunt_group_val = shunt_group_val:lower()
 local shunt_rules = {}
 m:foreach("shunt_rules", function(e)
@@ -174,6 +175,30 @@ table.insert(shunt_rules, {
 	_proxy_tag_option = "default_proxy_tag",
 })
 
+-- Rows are submitted by index. Skip stale rows if another page reordered the rules.
+local rule_ids = { current_node_id }
+for _, rule in ipairs(shunt_rules) do rule_ids[#rule_ids + 1] = rule.id end
+local rule_order = table.concat(rule_ids, ",")
+local submitted_order = luci.http.formvalue("pw_rule_order")
+local skip_rows = submitted_order ~= rule_order
+	or (verify_option and verify_option:formvalue(section_id) ~= current_node_id)
+	or (node_save_before and node_save_before ~= current_node_id) or load_shunt == "1"
+
+-- Emit the initial visibility rule before the table can be painted.
+local normal_ids = {}
+for _, node in ipairs(node_list.normal_list) do
+	normal_ids[node.id] = true
+end
+
+m:appendTemplate("/include/shunt_options", {
+	node_id = current_node_id,
+	rule_order = rule_order,
+	section_id = section_id or current_node_id,
+	section_type = shunt_section_type,
+	tab_name = data.tab,
+	normal_ids = api.jsonc.stringify(normal_ids)
+})
+
 s2 = m:section(Table, shunt_rules, " ")
 s2.config = m.config
 s2.sectiontype = shunt_section_type
@@ -190,6 +215,7 @@ end
 
 _node = s2:option(Value, "_node", translate("Node"))
 _node.template = m:template_path("/cbi/nodes_listvalue")
+_node.lv_static_choices = true
 _node.group = {"","","",""}
 _node:value("", translate("Close (Not use)"))
 _node:value("_default", translate("Use default node"))
@@ -199,13 +225,11 @@ _node.cfgvalue = function(self, section)
 	return m:get(current_node_id, shunt_rules[section]["_node_option"]) or shunt_rules[section]["_node_default"]
 end
 _node.write = function(self, section, value)
-	if node_save_before and node_save_before ~= current_node_id then return end
-	if load_shunt == "1" then return end
+	if skip_rows then return end
 	return m:set(current_node_id, shunt_rules[section]["_node_option"], value)
 end
 _node.remove = function(self, section)
-	if node_save_before and node_save_before ~= current_node_id then return end
-	if load_shunt == "1" then return end
+	if skip_rows then return end
 	return m:del(current_node_id, shunt_rules[section]["_node_option"])
 end
 
@@ -216,13 +240,11 @@ o.cfgvalue = function(self, section)
 	return m:get(current_node_id, shunt_rules[section]["_fakedns_option"])
 end
 o.write = function(self, section, value)
-	if node_save_before and node_save_before ~= current_node_id then return end
-	if load_shunt == "1" then return end
+	if skip_rows then return end
 	return m:set(current_node_id, shunt_rules[section]["_fakedns_option"], value)
 end
 o.remove = function(self, section)
-	if node_save_before and node_save_before ~= current_node_id then return end
-	if load_shunt == "1" then return end
+	if skip_rows then return end
 	return m:del(current_node_id, shunt_rules[section]["_fakedns_option"])
 end
 
@@ -230,19 +252,18 @@ proxy_tag_node = s2:option(ListValue, "_proxy_tag", string.format('<a style="col
 	translate("Set the node to be used as a pre-proxy.") .. "\n" .. translate("Each rule has a separate switch that controls whether this rule uses the pre-proxy or not."),
 	translate("Preproxy")))
 proxy_tag_node.template = m:template_path("/cbi/nodes_listvalue")
+proxy_tag_node.lv_static_choices = true
 proxy_tag_node.group = {""}
 proxy_tag_node:value("", translate("Close (Not use)"))
 proxy_tag_node.cfgvalue = function(self, section)
 	return m:get(current_node_id, shunt_rules[section]["_proxy_tag_option"])
 end
 proxy_tag_node.write = function(self, section, value)
-	if node_save_before and node_save_before ~= current_node_id then return end
-	if load_shunt == "1" then return end
+	if skip_rows then return end
 	return m:set(current_node_id, shunt_rules[section]["_proxy_tag_option"], value)
 end
 proxy_tag_node.remove = function(self, section)
-	if node_save_before and node_save_before ~= current_node_id then return end
-	if load_shunt == "1" then return end
+	if skip_rows then return end
 	return m:del(current_node_id, shunt_rules[section]["_proxy_tag_option"])
 end
 
@@ -257,12 +278,3 @@ for k1, v1 in pairs(node_list) do
 		end
 	end
 end
-
-m:appendTemplate("/include/shunt_options", {
-	node_id = current_node_id,
-	section_id = section_id or current_node_id,
-	section_type = shunt_section_type,
-	tab_name = data.tab,
-	normal_list = api.jsonc.stringify(node_list.normal_list),
-	shunt_list = api.jsonc.stringify(node_list.shunt_list)
-})

@@ -2,18 +2,6 @@ local api = require "luci.passwall2.api"
 local datatypes = api.datatypes
 api.set_default_cbi()
 
-local nodes_table = {}
-for k, e in ipairs(api.get_valid_nodes()) do
-	if e.node_type == "normal" then
-		nodes_table[#nodes_table + 1] = {
-			id = e[".name"],
-			obj = e,
-			remarks = e["remark"],
-			group = e["group"]
-		}
-	end
-end
-
 m = Map()
 
 m:appendTemplate("/cbi/nodes_value_com")
@@ -97,6 +85,9 @@ end
 o:depends("health_check_type", "script_logic")
 
 -- [[ Balancing Settings ]]--
+-- Load the responsive table styles before nodes_value reads the theme dimensions.
+m:appendTemplate("/haproxy/js")
+
 s = m:section(TypedSection, "haproxy_config", translate("Node List"))
 s.description = "<font color='red'>" ..
 		translate("Add a node, Export Of Multi WAN Only support Multi Wan. Load specific gravity range 1-256. Multiple primary servers can be load balanced, standby will only be enabled when the primary server is offline! Multiple groups can be set, Haproxy port same one for each group.") .. "<br>" ..
@@ -127,10 +118,13 @@ o.rmempty = false
 ---- Node Address
 o = s:option(Value, "lbss", translate("Node Address"))
 o.template = m:template_path("/cbi/nodes_value")
+o.v_static_choices = true
 o.group = {}
-for k, v in pairs(nodes_table) do
-	o:value(v.id, v.remarks)
-	o.group[#o.group+1] = (v.group and v.group ~= "") and v.group or translate("default")
+for _, v in ipairs(api.get_valid_nodes()) do
+	if v.node_type == "normal" then
+		o:value(v[".name"], v.remark)
+		o.group[#o.group+1] = (v.group and v.group ~= "") and v.group or translate("default")
+	end
 end
 o.rmempty = false
 o.validate = function(self, value)
@@ -175,7 +169,5 @@ o:value(1, translate("Standby"))
 o.rmempty = false
 
 m:appendTemplate("/cbi/sortable", {sectiontype = s.sectiontype})
-
-m:appendTemplate("/haproxy/js")
 
 return api.return_map(m)

@@ -9,15 +9,12 @@ local m, s1 = ...
 local type_name = "sing-box"
 
 s1.fields["type"]:value(type_name, "Sing-Box")
-if not s1.fields["type"].default then
+if not s1.val["type"] then
+	s1.val["type"] = type_name
 	s1.fields["type"].default = type_name
 end
 
-if not s1.val["type"] then
-	s1.val["type"] = type_name
-end
-
-if s1.val["type"] and s1.val["type"] ~= type_name then
+if s1.val["type"] ~= type_name then
 	return
 end
 
@@ -304,10 +301,10 @@ if singbox_tags:find("with_utls") then
 	o:depends({ protocol = "vless", tls = true })
 	o:depends({ protocol = "trojan", tls = true })
 	o:depends({ protocol = "anytls", tls = true })
-	
+
 	o = s:option(Value, "reality_private_key", translate("Private Key"))
 	o:depends({ reality = true })
-	
+
 	o = s:option(Value, "reality_shortId", translate("Short Id"))
 	o:depends({ reality = true })
 
@@ -459,6 +456,10 @@ o:depends({ transport = "ws" })
 o = s:option(Value, "ws_path", translate("WebSocket Path"))
 o:depends({ transport = "ws" })
 
+o = s:option(Value, "ws_earlyDataHeaderName", translate("Early data header name"), translate("Recommended value: Sec-WebSocket-Protocol"))
+o.placeholder = "Sec-WebSocket-Protocol"
+o:depends({ transport = "ws" })
+
 -- [[ HTTPUpgrade ]]--
 
 o = s:option(Value, "httpupgrade_host", translate("HTTPUpgrade Host"))
@@ -472,7 +473,7 @@ o = s:option(Value, "grpc_serviceName", "ServiceName")
 o:depends({ transport = "grpc" })
 
 -- [[ Mux ]]--
-o = s:option(Flag, "mux", translate("Mux"))
+o = s:option(Flag, "mux", translate("Multiplex") .. " (Mux)")
 o.rmempty = false
 o:depends({ protocol = "vmess" })
 o:depends({ protocol = "vless", flow = "" })

@@ -112,6 +112,9 @@ msgstr "گره Socks"
 msgid "Current Node"
 msgstr "گره فعلی"
 
+msgid "Port Status"
+msgstr "وضعیت پورت‌ها"
+
 msgid "Listen Port"
 msgstr "پورت شنود"
 
@@ -438,6 +441,12 @@ msgstr "تعداد گره‌های ترجیحی"
 msgid "The load balancer selects the optimal number of nodes, and traffic is randomly distributed among them."
 msgstr "توزیع‌کننده بار تعداد بهینه‌ای از گره‌ها را انتخاب می‌کند و ترافیک به طور تصادفی بین آن‌ها توزیع می‌شود."
 
+msgid "Maximum RTT (second)"
+msgstr "حداکثر RTT (ثانیه)"
+
+msgid "The maximum acceptable RTT duration for speed tests."
+msgstr "حداکثر مدت‌زمان قابل‌قبول RTT برای آزمون سرعت."
+
 msgid "Failure Tolerance (%)"
 msgstr "تحمل شکست (%)"
 
@@ -513,6 +522,9 @@ msgstr "ساخت لینک اشتراک‌گذاری"
 
 msgid "Generate QRCode"
 msgstr "تولید کد QR"
+
+msgid "Share URL is too long to generate a QR code."
+msgstr "لینک اشتراک‌گذاری برای تولید کد QR بیش از حد طولانی است."
 
 msgid "Export Config File"
 msgstr "خروجی فایل پیکربندی"
@@ -603,6 +615,9 @@ msgstr "پنجره دریافت اتصال QUIC"
 
 msgid "QUIC concurrent bidirectional streams"
 msgstr "جریان‌های دوطرفه همزمان QUIC"
+
+msgid "Keep Alive"
+msgstr "زنده نگه داشتن اتصال"
 
 msgid "QUIC KeepAlive interval"
 msgstr "فاصله QUIC KeepAlive"
@@ -762,6 +777,18 @@ msgstr "لیست آی‌پی‌های مستقیم"
 
 msgid "These had been joined ip addresses will connect directly (not entering the core)."
 msgstr "این آدرس‌های IP که به هم متصل شده‌اند، مستقیماً متصل می‌شوند (و وارد هسته نمی‌شوند)."
+
+msgid "Direct User"
+msgstr "کاربر مستقیم"
+
+msgid "The specified users will connect directly (not entering the core)."
+msgstr "کاربران مشخص‌شده به‌طور مستقیم متصل خواهند شد (بدون ورود به هسته)."
+
+msgid "Direct Group"
+msgstr "گروه دایرکت"
+
+msgid "The specified groups will connect directly (not entering the core)."
+msgstr "آدرس‌های IP گروه‌های مشخص‌شده به‌صورت مستقیم متصل خواهند شد (بدون ورود به هسته)."
 
 msgid "Sniffing"
 msgstr "شنود (Sniffing)"
@@ -1216,28 +1243,28 @@ msgstr "فرمت IPv6 نامعتبر است، لطفاً دوباره وارد �
 msgid "Not true format, please re-enter!"
 msgstr "فرمت صحیح نیست، لطفاً دوباره وارد کنید!"
 
-msgid "Plaintext: If this string matches any part of the targeting domain, this rule takes effet. Example: rule 'sina.com' matches targeting domain 'sina.com', 'sina.com.cn' and 'www.sina.com', but not 'sina.cn'."
+msgid "Plaintext: If this string matches any part of the targeting domain, this rule takes effect. Example: rule 'sina.com' matches targeting domain 'sina.com', 'sina.com.cn' and 'www.sina.com', but not 'sina.cn'."
 msgstr "متن ساده (Plaintext): اگر این رشته با هر بخشی از دامنه هدف مطابقت داشته باشد، این قانون اعمال می‌شود. مثال: قانون 'sina.com' با دامنه هدف 'sina.com'، 'sina.com.cn' و 'www.sina.com' مطابقت دارد، اما با 'sina.cn' خیر."
 
-msgid "Regular expression: Begining with 'regexp:', the rest is a regular expression. When the regexp matches targeting domain, this rule takes effect. Example: rule 'regexp:\\.goo.*\\.com$' matches 'www.google.com' and 'fonts.googleapis.com', but not 'google.com'."
+msgid "Regular expression: Beginning with 'regexp:', the rest is a regular expression. When the regexp matches targeting domain, this rule takes effect. Example: rule 'regexp:\\.goo.*\\.com$' matches 'www.google.com' and 'fonts.googleapis.com', but not 'google.com'."
 msgstr "عبارت باقاعده (Regular expression): با 'regexp:' شروع می‌شود و بقیه یک عبارت باقاعده است. زمانی که عبارت باقاعده با دامنه هدف مطابقت داشته باشد، این قانون اعمال می‌شود. مثال: قانون 'regexp:\\.goo.*\\.com$' با 'www.google.com' و 'fonts.googleapis.com' مطابقت دارد، اما با 'google.com' خیر."
 
-msgid "Subdomain (recommended): Begining with 'domain:' and the rest is a domain. When the targeting domain is exactly the value, or is a subdomain of the value, this rule takes effect. Example: rule 'domain:v2ray.com' matches 'www.v2ray.com', 'v2ray.com', but not 'xv2ray.com'."
+msgid "Subdomain (recommended): Beginning with 'domain:' and the rest is a domain. When the targeting domain is exactly the value, or is a subdomain of the value, this rule takes effect. Example: rule 'domain:v2ray.com' matches 'www.v2ray.com', 'v2ray.com', but not 'xv2ray.com'."
 msgstr "زیردامنه (توصیه شده): با 'domain:' شروع می‌شود و بقیه یک دامنه است. زمانی که دامنه هدف دقیقاً مقدار باشد، یا زیردامنه‌ای از مقدار باشد، این قانون اعمال می‌شود. مثال: قانون 'domain:v2ray.com' با 'www.v2ray.com' و 'v2ray.com' مطابقت دارد، اما با 'xv2ray.com' خیر."
 
-msgid "Full domain: Begining with 'full:' and the rest is a domain. When the targeting domain is exactly the value, the rule takes effect. Example: rule 'domain:v2ray.com' matches 'v2ray.com', but not 'www.v2ray.com'."
-msgstr "دامنه کامل: با 'full:' شروع می‌شود و بقیه یک دامنه است. زمانی که دامنه هدف دقیقاً مقدار باشد، قانون اعمال می‌شود. مثال: قانون 'domain:v2ray.com' با 'v2ray.com' مطابقت دارد، اما با 'www.v2ray.com' خیر."
+msgid "Full domain: Beginning with 'full:' and the rest is a domain. When the targeting domain is exactly the value, the rule takes effect. Example: rule 'full:v2ray.com' matches 'v2ray.com', but not 'www.v2ray.com'."
+msgstr "دامنه کامل: با 'full:' شروع می‌شود و بقیه یک دامنه است. زمانی که دامنه هدف دقیقاً مقدار باشد، قانون اعمال می‌شود. مثال: قانون 'full:v2ray.com' با 'v2ray.com' مطابقت دارد، اما با 'www.v2ray.com' خیر."
 
-msgid "Sing-Box rule-set: Begining with 'rule-set:remote:' or 'rule-set:local:'"
+msgid "Sing-Box rule-set: Beginning with 'rule-set:remote:' or 'rule-set:local:'"
 msgstr "مجموعه قوانین Sing-Box: با 'rule-set:remote:' یا 'rule-set:local:' شروع می‌شود"
 
 msgid "Such as:"
 msgstr "مانند:"
 
-msgid "Pre-defined domain list: Begining with 'geosite:' and the rest is a name, such as geosite:google or geosite:cn."
+msgid "Pre-defined domain list: Beginning with 'geosite:' and the rest is a name, such as geosite:google or geosite:cn."
 msgstr "لیست دامنه از پیش تعریف شده: با 'geosite:' شروع می‌شود و بقیه یک نام است، مانند geosite:google یا geosite:cn."
 
-msgid "Annotation: Begining with #"
+msgid "Annotation: Beginning with #"
 msgstr "توضیحات: با # شروع می‌شود"
 
 msgid "Invert match result."
@@ -1368,6 +1395,9 @@ msgstr "زمانی استفاده می‌شود که لینک گره شامل ا
 
 msgid "%s Node Use Type"
 msgstr "نوع استفاده گره %s"
+
+msgid "Other"
+msgstr "سایر"
 
 msgid "UDP relay mode"
 msgstr "حالت بازپخش UDP"
@@ -1573,8 +1603,11 @@ msgstr "انتقال فایل جدید به مسیر امکان‌پذیر نی�
 msgid "An XHttpObject in JSON format, used for sharing."
 msgstr "یک XHttpObject در فرمت JSON، برای اشتراک‌گذاری استفاده می‌شود."
 
-msgid "Enable Mux.Cool"
-msgstr "فعال‌سازی Mux.Cool"
+msgid "Multiplex"
+msgstr "چندگانه‌سازی"
+
+msgid "Mux protocol"
+msgstr "پروتکل چندگانه‌سازی"
 
 msgid "Mux concurrency"
 msgstr "همزمانی Mux"
@@ -1582,14 +1615,20 @@ msgstr "همزمانی Mux"
 msgid "XUDP Mux concurrency"
 msgstr "همزمانی XUDP Mux"
 
+msgid "XUDP UDP/443 policy"
+msgstr "سیاست XUDP برای UDP/443"
+
+msgid "Reject"
+msgstr "رد کردن"
+
+msgid "Allow multiplexing"
+msgstr "اجازهٔ چندگانه‌سازی"
+
+msgid "Skip multiplexing"
+msgstr "عبور بدون چندگانه‌سازی"
+
 msgid "Padding"
 msgstr "پدینگ (Padding)"
-
-msgid "Enable early data"
-msgstr "فعال‌سازی داده‌های اولیه (Early Data)"
-
-msgid "Early data length"
-msgstr "طول داده‌های اولیه"
 
 msgid "Early data header name"
 msgstr "نام هدر داده‌های اولیه"
@@ -2084,9 +2123,6 @@ msgstr "خطای فرآیند [%s] %s، از این پروکسی شفاف صرف
 msgid "Analyzing the node configuration of the Socks service..."
 msgstr "تحلیل پیکربندی گره سرویس Socks..."
 
-msgid "Log file is too long, clear it!"
-msgstr "فایل گزارش خیلی طولانی است، آن را پاک کنید!"
-
 msgid "The task is currently running automatically as a scheduled task; no reconfiguration of the scheduled task is required."
 msgstr "وظیفه در حال حاضر به طور خودکار به عنوان یک وظیفه زمان‌بندی شده اجرا می‌شود؛ نیازی به پیکربندی مجدد وظیفه زمان‌بندی شده نیست."
 
@@ -2405,20 +2441,8 @@ msgstr "به‌روزرسانی [%s]"
 msgid "Matching node:"
 msgstr "گره منطبق:"
 
-msgid "First Matching node:"
-msgstr "اولین گره منطبق:"
-
-msgid "Second Matching node:"
-msgstr "دومین گره منطبق:"
-
-msgid "Third Matching node:"
-msgstr "سومین گره منطبق:"
-
-msgid "Fourth Matching node:"
-msgstr "چهارمین گره منطبق:"
-
-msgid "Fifth Matching node:"
-msgstr "پنجمین گره منطبق:"
+msgid "Matching node (priority %d):"
+msgstr "گره منطبق (اولویت %d):"
 
 msgid "Unable to find the best matching node, now replaced with:"
 msgstr "عدم توانایی در یافتن بهترین گره منطبق، اکنون جایگزین شده با:"
@@ -2522,6 +2546,9 @@ msgstr "گزینه‌های به‌روزرسانی"
 msgid "MASQUE Path"
 msgstr "مسیر MASQUE"
 
+msgid "MASQUE XMUX connections"
+msgstr "تعداد اتصال‌های MASQUE XMUX"
+
 msgid "Custom HTTP Headers"
 msgstr "سرآیندهای سفارشی HTTP"
 
@@ -2596,3 +2623,63 @@ msgstr "نمایش همه ردیف‌ها"
 
 msgid "The filter only hides rows on this page and changes nothing on the router. Select all skips hidden rows."
 msgstr "فیلتر فقط ردیف‌ها را در این صفحه پنهان می‌کند و چیزی را روی روتر تغییر نمی‌دهد. انتخاب همه، ردیف‌های پنهان را رد می‌کند."
+
+msgid "Subscription conversion: discard SS node %s, unsupported cipher: %s"
+msgstr "تبدیل اشتراک: گره SS %s کنار گذاشته شد؛ رمز پشتیبانی‌نشده: %s"
+
+msgid "Subscription conversion: discard SS node %s, unsupported plugin: %s"
+msgstr "تبدیل اشتراک: گره SS %s کنار گذاشته شد؛ افزونه پشتیبانی‌نشده: %s"
+
+msgid "Subscription conversion: discard Hysteria node %s, unsupported transport: %s"
+msgstr "تبدیل اشتراک: گره Hysteria %s کنار گذاشته شد؛ انتقال پشتیبانی‌نشده: %s"
+
+msgid "Subscription conversion: discard TUIC node %s, TUIC v4 is not supported."
+msgstr "تبدیل اشتراک: گره TUIC %s کنار گذاشته شد؛ TUIC v4 پشتیبانی نمی‌شود."
+
+msgid "Subscription conversion: discard TUIC node %s, authentication information is incomplete."
+msgstr "تبدیل اشتراک: گره TUIC %s کنار گذاشته شد؛ اطلاعات احراز هویت ناقص است."
+
+msgid "Subscription conversion: discard AnyTLS node %s, Sing-Box does not support AnyTLS + %s"
+msgstr "تبدیل اشتراک: گره AnyTLS %s کنار گذاشته شد؛ Sing-Box از AnyTLS + %s پشتیبانی نمی‌کند"
+
+msgid "Subscription conversion: discard Snell node %s, Sing-Box does not support Snell + %s"
+msgstr "تبدیل اشتراک: گره Snell %s کنار گذاشته شد؛ Sing-Box از Snell + %s پشتیبانی نمی‌کند"
+
+msgid "Subscription conversion: discard Snell node %s, Sing-Box does not support Snell versions below 4."
+msgstr "تبدیل اشتراک: گره Snell %s کنار گذاشته شد؛ Sing-Box نسخه‌های Snell پایین‌تر از 4 را پشتیبانی نمی‌کند."
+
+msgid "Subscription conversion: discard WireGuard node %s, the current core does not support AmneziaWG."
+msgstr "تبدیل اشتراک: گره WireGuard %s کنار گذاشته شد؛ هسته فعلی از AmneziaWG پشتیبانی نمی‌کند."
+
+msgid "Subscription conversion: discard MASQUE node %s, the current core does not support h3-l4proxy transport."
+msgstr "تبدیل اشتراک: گره MASQUE %s کنار گذاشته شد؛ هسته فعلی از انتقال h3-l4proxy پشتیبانی نمی‌کند."
+
+msgid "Subscription conversion: skip a malformed node."
+msgstr "تبدیل اشتراک: گره با قالب ناقص رد شد."
+
+msgid "Subscription conversion: discard node %s, node information is incomplete."
+msgstr "تبدیل اشتراک: گره %s کنار گذاشته شد؛ اطلاعات گره ناقص است."
+
+msgid "Subscription conversion: discard node %s, invalid bandwidth format."
+msgstr "تبدیل اشتراک: گره %s کنار گذاشته شد؛ قالب پهنای باند نامعتبر است."
+
+msgid "Subscription conversion: discard unsupported node %s, node type: %s"
+msgstr "تبدیل اشتراک: گره پشتیبانی‌نشده %s کنار گذاشته شد؛ نوع گره: %s"
+
+msgid "Subscription conversion: extracted node domain DNS: %s"
+msgstr "تبدیل اشتراک: DNS دامنه گره استخراج شد: %s"
+
+msgid "Subscription conversion: YAML parsing failed: %s"
+msgstr "تبدیل اشتراک: تجزیه YAML ناموفق بود: %s"
+
+msgid "Subscription conversion: Clash subscription detected, converting..."
+msgstr "تبدیل اشتراک: اشتراک Clash شناسایی شد؛ در حال تبدیل..."
+
+msgid "Subscription conversion: discard node %s, conversion failed."
+msgstr "تبدیل اشتراک: گره %s کنار گذاشته شد؛ تبدیل ناموفق بود."
+
+msgid "Note: Auto tries to extract node DNS from Clash subscriptions. Disable skips extraction."
+msgstr "توجه: حالت خودکار تلاش می‌کند DNS گره را از اشتراک Clash استخراج کند. غیرفعال کردن، استخراج را متوقف می‌کند."
+
+msgid "Never expires"
+msgstr "بدون انقضا"

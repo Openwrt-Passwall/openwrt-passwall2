@@ -6,9 +6,8 @@ m.redirect = api.url("node_list")
 
 if not arg[1] or not m:get(arg[1]) then
 	luci.http.redirect(m.redirect)
+	return
 end
-
-formvalue_key = "cbid." .. m.config .. "." .. arg[1] .. "."
 
 m:appendTemplate("/node_config/header", {section = arg[1]})
 m:appendTemplate("/cbi/nodes_multivalue_com")
@@ -60,26 +59,29 @@ end
 
 local types_dir = "/usr/lib/lua/luci/model/cbi/" .. api.appname .. "/client/type/"
 s.val = {}
-s.val["type"] = m:get(arg[1], "type")
-
-if luci.http.formvalue("cbi.submit") == "1" then
-	local formvalue_type = luci.http.formvalue(formvalue_key .. "type")
-	if formvalue_type then
-		s.val["type"] = formvalue_type
-	end
-end
-
-o = s:option(ListValue, "type", translate("Type"))
+local type_option = s:option(ListValue, "type", translate("Type"))
+local preview
+s.val.type, preview = api.cbi_preview(type_option, "type")
 
 local type_table = {}
 for filename in api.fs.dir(types_dir) do
-	table.insert(type_table, filename)
+	if filename:match("^%d+_") then
+		table.insert(type_table, filename)
+	end
 end
-table.sort(type_table)
+table.sort(type_table, function(a, b)
+	return tonumber(a:match("^%d+")) < tonumber(b:match("^%d+"))
+end)
 
 for index, value in ipairs(type_table) do
 	local p_func = loadfile(types_dir .. value)
 	setfenv(p_func, getfenv(1))(m, s)
+end
+
+-- Core scripts register installed cores. Drop stale previews of unavailable cores.
+if preview and not api.is_exist(type_option.keylist, s.val.type) then
+	luci.http.redirect(api.url("node_config", arg[1]))
+	return
 end
 
 m:appendTemplate("/node_config/footer", {section = arg[1]})

@@ -7,7 +7,8 @@ local m, s1 = ...
 local type_name = "Xray"
 
 s1.fields["type"]:value(type_name, "Xray")
-if not s1.fields["type"].default then
+if not s1.val["type"] then
+	s1.val["type"] = type_name
 	s1.fields["type"].default = type_name
 end
 
@@ -44,11 +45,21 @@ o:value("masque", "MASQUE")
 o:value("_balancing", translate("Balancing"))
 o:value("_shunt", translate("Shunt"))
 o:value("_iface", translate("Custom Interface"))
+o:value("_custom", "Xray JSON")
 
-local protocol_val = m:get(s.section, "protocol")
-local formvalue_proto = s.fields["protocol"]:formvalue(s.section)
-if formvalue_proto then
-	protocol_val = formvalue_proto
+local protocol_val = api.cbi_preview_protocol(s, s1)
+
+if protocol_val == "_custom" then
+	o = s:option(TextValue, "custom_config", "Xray JSON")
+	o.rows = 20
+	o.wrap = "off"
+	o.rmempty = false
+	o.validate = function(self, value)
+		if api.is_xray_custom_config(value) then return value end
+		return nil, translate("Xray JSON must contain outbounds and a SOCKS inbound.")
+	end
+	api.type_cbi_section(s1, s)
+	return
 end
 
 local load_balancing_options = protocol_val == "_balancing"
@@ -222,9 +233,15 @@ if load_balancing_options then -- [[ Load balancing Start ]]
 	o.placeholder = "2"
 	o.description = translate("The load balancer selects the optimal number of nodes, and traffic is randomly distributed among them.")
 
+	o = s:option(Value, "maxRTT", translate("Maximum RTT (second)"), translate("The maximum acceptable RTT duration for speed tests."))
+	o:depends({ balancingStrategy = "leastLoad" })
+	o.datatype = "and(uinteger,range(1,10))"
+	o.default = "1"
+	o.placeholder = "1"
+
 	o = s:option(Value, "tolerance", translate("Failure Tolerance (%)"))
 	o:depends({ balancingStrategy = "leastLoad" })
-	o.datatype = "uinteger"
+	o.datatype = "and(uinteger,range(1,100))"
 	o.default = "10"
 	o.placeholder = "10"
 	o.description = translate("The maximum acceptable speed test failure rate. For example, 1 means allowing a 1% failure rate.")
@@ -290,6 +307,10 @@ o = s:option(DynamicList, "masque_warp_address", "WARP " .. translate("Local Add
 o:depends({ protocol = "masque", masque_warp = "1" })
 
 o = s:option(Value, "masque_path", translate("MASQUE Path"))
+o:depends({ protocol = "masque" })
+
+o = s:option(Value, "masque_xmux_connections", translate("MASQUE XMUX connections"))
+o.datatype = "uinteger"
 o:depends({ protocol = "masque" })
 
 o = s:option(TextValue, "masque_headers", translate("Custom HTTP Headers"))
@@ -761,24 +782,25 @@ o:depends({ transport = "xhttp" })
 o:depends({ transport = "grpc" })
 o:depends({ protocol = "masque" })
 
--- [[ Mux.Cool ]]--
-o = s:option(Flag, "mux", "Mux", translate("Enable Mux.Cool"))
+-- [[ Mux ]]--
+o = s:option(Flag, "mux", translate("Multiplex") .. " (Mux)")
 o:depends({ protocol = "vmess" })
-o:depends({ protocol = "vless", transport = "raw" })
-o:depends({ protocol = "vless", transport = "ws" })
-o:depends({ protocol = "vless", transport = "grpc" })
-o:depends({ protocol = "vless", transport = "httpupgrade" })
-o:depends({ protocol = "http" })
-o:depends({ protocol = "socks" })
-o:depends({ protocol = "shadowsocks" })
-o:depends({ protocol = "trojan" })
+o:depends({ protocol = "vless" })
 
 o = s:option(Value, "mux_concurrency", translate("Mux concurrency"))
-o.default = -1
+o.default = 0
 o:depends({ mux = true })
 
 o = s:option(Value, "xudp_concurrency", translate("XUDP Mux concurrency"))
 o.default = 8
+o:depends({ mux = true })
+
+o = s:option(ListValue, "xudp_proxy_udp443", translate("XUDP UDP/443 policy"))
+o:value("", translate("Default"))
+o:value("reject", translate("Reject"))
+o:value("allow", translate("Allow multiplexing"))
+o:value("skip", translate("Skip multiplexing"))
+o.default = ""
 o:depends({ mux = true })
 
 --[[FinalMask]]

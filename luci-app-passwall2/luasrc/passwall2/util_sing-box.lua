@@ -5,7 +5,7 @@ local jsonc = api.jsonc
 local fs = api.fs
 local CACHE_PATH = api.CACHE_PATH
 local split = api.split
-local ech_domain = {}
+local ECH_DNS_TAG = "ech-dns"
 
 local local_version = api.get_app_version("sing-box"):match("[^v]+")
 local version_ge_1_14_0 = api.compare_versions(local_version, ">=", "1.14.0")
@@ -85,6 +85,40 @@ end
 local function get_log_level(s)
 	if s == "warning" then s = "warn" end
 	return s
+end
+
+local function add_ech_dns(dns, outbounds)
+	local domains, seen = {}, {}
+	for _, outbound in ipairs(outbounds) do
+		local tls = outbound.tls
+		local ech = tls and tls.ech
+		if ech and ech.enabled and not ech.config then
+			local query_name = ech.query_server_name or tls.server_name
+			if not query_name or query_name == "" then
+				query_name = outbound.server and api.datatypes.hostname(outbound.server) and outbound.server
+			end
+			if query_name then
+				if not seen[query_name] then
+					domains[#domains + 1] = query_name
+					seen[query_name] = true
+				end
+				-- sing-box can query ECH through the outbound resolver, bypassing DNS rules.
+				outbound.domain_resolver.server = ECH_DNS_TAG
+			end
+		end
+	end
+	if #domains > 0 then
+		table.insert(dns.servers, {
+			tag = ECH_DNS_TAG,
+			type = "https",
+			server = "223.5.5.5"
+		})
+		dns.rules = dns.rules or {}
+		table.insert(dns.rules, 1, {
+			domain = domains,
+			server = ECH_DNS_TAG
+		})
+	end
 end
 
 --[[
@@ -263,7 +297,7 @@ function gen_outbound(flag, node, tag, proxy_table)
 				certificate = (node.tls_certificate == "1" and node.tls_certificate_pem ~= "") and api.split(node.tls_certificate_pem:gsub("\\n", "\n"), "\n") or nil,
 				cipher_suites = (node.cipherSuites and node.cipherSuites ~= "") and (type(node.cipherSuites) == "table" and node.cipherSuites or api.split(node.cipherSuites, ":")) or nil,
 				ech = (node.ech == "1") and (function()
-					local function get_ech_domain(s) --兼容xray "域名+DNS" 格式ech
+					local function get_ech_domain(s) -- Support Xray's "domain+DNS" ECH format.
 						local domain, dns = s:match("^([^+]+)%+(.+)$")
 						if not domain or not dns then return nil end
 						if not (dns:match("^https?://") or dns:match("^tcp://") or dns:match("^udp://") or dns:match("^h2c://")) then
@@ -273,21 +307,18 @@ function gen_outbound(flag, node, tag, proxy_table)
 						return domain
 					end
 					local ech = { enabled = true }
-					local config = node.ech_config
-					local qname = node.ech_query_server_name
-					if config and not qname then
-						qname = get_ech_domain(config)
-						if not qname and not (config:match("%-+%s*BEGIN") and config:match("%-+%s*END")) then
+					local config = api.trim(node.ech_config)
+					local qname = api.trim(node.ech_query_server_name)
+					if config ~= "" and qname == "" then
+						qname = get_ech_domain(config) or ""
+						if qname == "" and not (config:match("%-+%s*BEGIN") and config:match("%-+%s*END")) then
 							config = "-----BEGIN ECH CONFIGS-----\n" .. config:gsub("%s+", "") .. "\n-----END ECH CONFIGS-----"
 						end
 					end
-					if qname then
+					if qname ~= "" then
 						ech.query_server_name = qname
-						ech_domain[qname] = true
-					elseif config then
+					elseif config ~= "" then
 						ech.config = api.split(config:gsub("\\n", "\n"), "\n")
-					elseif node.tls_serverName and node.tls_serverName ~= "" then
-						ech_domain[node.tls_serverName] = true
 					end
 					return ech
 				end)() or nil,
@@ -329,14 +360,13 @@ function gen_outbound(flag, node, tag, proxy_table)
 
 		local v2ray_transport = nil
 
-		if node.transport == "tcp" and node.tcp_guise == "http" and (node.tcp_guise_http_host or "") ~= "" then  -- Simulate X-ray Raw (TCP) transmission
+		if node.transport == "tcp" and node.tcp_guise == "http" then  -- Simulate X-ray Raw (TCP) transmission
+			local path = node.tcp_guise_http_path
+			if type(path) == "table" then path = path[1] end
 			v2ray_transport = {
 				type = "http",
-				host = node.tcp_guise_http_host,
-				path = node.tcp_guise_http_path and (function()
-						local first = node.tcp_guise_http_path[1]
-						return (first == "" or not first) and "/" or first
-					end)() or "/",
+				host = (node.tcp_guise_http_host ~= "") and node.tcp_guise_http_host or nil,
+				path = (path and path ~= "") and path or "/",
 				headers = node.user_agent and {
 					["User-Agent"] = node.user_agent
 				} or nil,
@@ -366,9 +396,26 @@ function gen_outbound(flag, node, tag, proxy_table)
 					Host = node.ws_host,
 					["User-Agent"] = node.user_agent
 				} or nil,
-				max_early_data = tonumber(node.ws_maxEarlyData) or nil,
-				early_data_header_name = (node.ws_earlyDataHeaderName) and node.ws_earlyDataHeaderName or nil -- For compatibility with Xray-core, set it to Sec-WebSocket-Protocol. It needs to be consistent with the server.
 			}
+			local path, query = (node.ws_path or "/"):match("^(.-)%?(.*)$")
+			local params, query_params = {}, {}
+			for v in (query or ""):gmatch("[^&]+") do
+				local t = api.split(api.UrlDecode(v), '=')
+				params[t[1]] = t[2]
+				if t[1] ~= "ed" and t[1] ~= "eh" then
+					table.insert(query_params, v)
+				end
+			end
+			local ed = tonumber(params.ed)
+			if ed then
+				-- Consume early-data options while preserving the remaining query.
+				v2ray_transport.path = path
+				if #query_params > 0 then
+					v2ray_transport.path = path .. "?" .. table.concat(query_params, "&")
+				end
+				v2ray_transport.max_early_data = ed
+			end
+			v2ray_transport.early_data_header_name = params.eh or "Sec-WebSocket-Protocol"
 		end
 
 		if node.transport == "httpupgrade" then
@@ -506,6 +553,7 @@ function gen_outbound(flag, node, tag, proxy_table)
 				pre_shared_key = node.wireguard_preSharedKey,
 				reserved = node.wireguard_reserved,
 				mtu = tonumber(node.wireguard_mtu),
+				persistent_keepalive_interval = tonumber(node.wireguard_keepAlive),
 			}
 		end
 
@@ -822,7 +870,7 @@ function gen_config_server(node)
 			type = "ws",
 			path = node.ws_path or "/",
 			headers = (node.ws_host ~= nil) and { Host = node.ws_host } or nil,
-			early_data_header_name = (node.ws_earlyDataHeaderName) and node.ws_earlyDataHeaderName or nil -- For compatibility with Xray-core, set it to Sec-WebSocket-Protocol. It needs to be consistent with the server.
+			early_data_header_name = (node.ws_earlyDataHeaderName) and node.ws_earlyDataHeaderName or "Sec-WebSocket-Protocol"
 		}
 	end
 
@@ -1183,6 +1231,7 @@ function gen_config_server(node)
 		route = route
 	}
 
+	add_ech_dns(config.dns, config.outbounds)
 	for index, value in ipairs(config.outbounds) do
 		for k, v in pairs(config.outbounds[index]) do
 			if k:find("_") == 1 then
@@ -1259,6 +1308,7 @@ function gen_config(var)
 	local route = {
 		rules = {}
 	}
+	local ipv6_wireguard_tags = {}
 
 	local experimental = nil
 
@@ -1454,22 +1504,24 @@ function gen_config(var)
 				ut_nodes = _node.urltest_node
 			end
 			local valid_nodes = {}
+			local valid_node_tags = {}
 			for i = 1, #(ut_nodes or {}) do
 				local ut_node_id = ut_nodes[i]
 				local ut_node_tag = "ut-" .. ut_node_id
-				local is_new_ut_node = true
+				local outboundTag
 				for _, outbound in ipairs(outbounds) do
 					if string.sub(outbound.tag, 1, #ut_node_tag) == ut_node_tag then
-						is_new_ut_node = false
-						valid_nodes[#valid_nodes + 1] = outbound.tag
+						outboundTag = outbound.tag
 						break
 					end
 				end
-				if is_new_ut_node then
-					local outboundTag = gen_outbound_get_tag(flag, ut_node_id, ut_node_tag, { fragment = singbox_settings.fragment == "1" or nil, record_fragment = singbox_settings.record_fragment == "1" or nil })
-					if outboundTag then
-						valid_nodes[#valid_nodes + 1] = outboundTag
-					end
+				if not outboundTag then
+					outboundTag = gen_outbound_get_tag(flag, ut_node_id, ut_node_tag, { fragment = singbox_settings.fragment == "1" or nil, record_fragment = singbox_settings.record_fragment == "1" or nil })
+				end
+				-- Keep URLTest member tags unique, including reused outbounds.
+				if outboundTag and not valid_node_tags[outboundTag] then
+					valid_node_tags[outboundTag] = true
+					valid_nodes[#valid_nodes + 1] = outboundTag
 				end
 			end
 			if #valid_nodes == 0 then return nil end
@@ -1668,6 +1720,7 @@ function gen_config(var)
 				elseif _node_id == "_default" and rule_name ~= "default" then
 					return "default"
 				elseif _node_id then
+					local target_node = get_node_by_id(_node_id)
 					local proxy_table = {
 						fragment = singbox_settings.fragment == "1",
 						record_fragment = singbox_settings.record_fragment == "1",
@@ -1679,7 +1732,24 @@ function gen_config(var)
 						proxy_table.to_node = _node_id
 						return gen_outbound_get_tag(flag, preproxy_node_id, rule_name, proxy_table)
 					else
-						return gen_outbound_get_tag(flag, _node_id, rule_name, proxy_table)
+						local outbound_tag = gen_outbound_get_tag(flag, _node_id, rule_name, proxy_table)
+						if target_node and target_node.protocol == "wireguard" then
+							local addresses = target_node.wireguard_local_address
+							local has_address = false
+							local ipv6_only = true
+							if type(addresses) ~= "table" then addresses = { addresses } end
+							for _, address in ipairs(addresses) do
+								if address and address ~= "" then
+									has_address = true
+									local ip = address:match("^([^/]+)")
+									if not api.is_ipv6(ip) then ipv6_only = false end
+								end
+							end
+							if outbound_tag and has_address and ipv6_only then
+								ipv6_wireguard_tags[outbound_tag] = true
+							end
+						end
+						return outbound_tag
 					end
 				end
 				return nil
@@ -1730,7 +1800,7 @@ function gen_config(var)
 							end
 						end
 					end
-					
+
 					local rule = {
 						action = "route",
 						inbound = inboundTag,
@@ -1746,9 +1816,10 @@ function gen_config(var)
 					if e.network then
 						local network = {}
 						string.gsub(e.network, '[^' .. "," .. ']+', function(w)
-							table.insert(network, w)
+							w = api.trim(w)
+							if w ~= "" then table.insert(network, w) end
 						end)
-						rule.network = network
+						rule.network = #network > 0 and network or nil
 					end
 
 					if e.source then
@@ -1789,6 +1860,8 @@ function gen_config(var)
 						local port = {}
 						local port_range = {}
 						string.gsub(e.port, '[^' .. "," .. ']+', function(w)
+							w = api.trim(w)
+							if w == "" then return end
 							if tonumber(w) and tonumber(w) >= 1 and tonumber(w) <= 65535 then
 								table.insert(port, tonumber(w))
 							else
@@ -1800,6 +1873,7 @@ function gen_config(var)
 					end
 
 					local rule_set = {}
+					local has_domain_match = false
 
 					if e.domain_list then
 						local domain_table = {
@@ -1814,7 +1888,8 @@ function gen_config(var)
 							invert = e.invert == "1" and true or nil
 						}
 						string.gsub(e.domain_list, '[^' .. "\r\n" .. ']+', function(w)
-							if w:find("#") == 1 then return end
+							w = api.trim(w)
+							if w == "" or w:find("#") == 1 then return end
 							if w:find("geosite:") == 1 then
 								local _geosite = w:sub(1 + #"geosite:")
 								local t = geo_rule_set("geosite", _geosite)
@@ -1847,6 +1922,7 @@ function gen_config(var)
 						rule.domain_keyword = #domain_table.domain_keyword > 0 and domain_table.domain_keyword or nil
 						rule.domain_regex = #domain_table.domain_regex > 0 and domain_table.domain_regex or nil
 						rule.rule_set = #domain_table.rule_set > 0 and domain_table.rule_set or nil
+						has_domain_match = rule.domain or rule.domain_suffix or rule.domain_keyword or rule.domain_regex or rule.rule_set
 						if inner_fakedns == "1" and node[e[".name"] .. "_fakedns"] == "1" then
 							domain_table.fakedns = true
 						end
@@ -1865,7 +1941,8 @@ function gen_config(var)
 						local ip_cidr = {}
 						local is_private = false
 						string.gsub(e.ip_list, '[^' .. "\r\n" .. ']+', function(w)
-							if w:find("#") == 1 then return end
+							w = api.trim(w)
+							if w == "" or w:find("#") == 1 then return end
 							if w:find("geoip:") == 1 then
 								local _geoip = w:sub(1 + #"geoip:")
 								if _geoip == "private" then
@@ -1894,8 +1971,21 @@ function gen_config(var)
 						rule.ip_cidr = #ip_cidr > 0 and ip_cidr or nil
 					end
 					rule.rule_set = #rule_set > 0 and rule_set or nil
+					if not (has_domain_match or rule.ip_cidr or rule.ip_is_private or rule.rule_set or
+						rule.network or rule.port or rule.port_range) then
+						return
+					end
 					rule.invert = e.invert == "1" and true or nil
 
+					if ipv6_wireguard_tags[outboundTag] and has_domain_match then
+						-- 纯 IPv6 WireGuard 出口先按 IPv6 解析目标域名。
+						local resolve_rule = api.clone(rule)
+						resolve_rule.action = "resolve"
+						resolve_rule.strategy = "ipv6_only"
+						resolve_rule.server = "remote"
+						resolve_rule.outbound = nil
+						table.insert(rules, resolve_rule)
+					end
 					table.insert(rules, rule)
 				end
 			end)
@@ -1904,6 +1994,28 @@ function gen_config(var)
 		for index, value in ipairs(rules) do
 			table.insert(route.rules, rules[index])
 		end
+
+		-- Reject QUIC or UDP/443 traffic when sniffing did not resolve a domain.
+		-- Keep this after user shunt rules and out of DNS rule generation.
+		table.insert(route.rules, {
+			type = "logical",
+			mode = "and",
+			rules = {
+				{
+					type = "logical",
+					mode = "or",
+					rules = {
+						{ network = { "udp" }, port = { 443 } },
+						{ protocol = { "quic" } }
+					}
+				},
+				{
+					domain_regex = { ".+" },
+					invert = true
+				}
+			},
+			action = "reject"
+		})
 	end
 
 	if COMMON.default_outbound_tag then
@@ -2182,7 +2294,8 @@ function gen_config(var)
 							end
 						end
 						dns_rule.client_subnet = remote_dns_client_ip
-						if value.outboundTag ~= COMMON.default_outbound_tag and remote_server.server and remote_dns_detour ~= "direct" then
+						local ipv4_remote_dns = remote_server.server and api.is_ip(remote_server.server) and not api.is_ipv6(remote_server.server)
+						if value.outboundTag ~= COMMON.default_outbound_tag and remote_server.server and remote_dns_detour ~= "direct" and not (ipv6_wireguard_tags[value.outboundTag] and ipv4_remote_dns) then
 							local remote_dns_server = api.clone(remote_server)
 							remote_dns_server.tag = value.shunt_tag
 							remote_dns_server.detour = value.outboundTag
@@ -2298,20 +2411,7 @@ function gen_config(var)
 		end
 	end
 
-	if next(ech_domain) ~= nil then
-		table.insert(dns.servers, {
-			tag = "ech-dns",
-			type = "https",
-			server = "223.5.5.5"
-		})
-		if not dns.rules then dns.rules = {} end
-		local domain = {}
-		for line, _ in pairs(ech_domain) do domain[#domain+1] = line end
-		table.insert(dns.rules, 1, {
-			domain = domain,
-			server = "ech-dns"
-		})
-	end
+	add_ech_dns(dns, outbounds)
 
 	if COMMON.default_outbound_tag == "block" then
 		route.final = nil
@@ -2326,7 +2426,7 @@ function gen_config(var)
 			table.insert(route.rule_set, v)
 		end
 	end
-	
+
 	if inbounds or outbounds then
 		local config = {
 			log = {
@@ -2353,7 +2453,8 @@ function gen_config(var)
 			if not value.detour and not value.bind_interface and value.server then
 				value.detour = "direct"
 			end
-			if (value.server and not api.datatypes.hostname(value.server)) and not value.realm then
+			if value.server and not api.datatypes.hostname(value.server) and not value.realm
+				and value.domain_resolver and value.domain_resolver.server ~= ECH_DNS_TAG then
 				value.domain_resolver = nil
 			end
 			for k, v in pairs(config.outbounds[index]) do
@@ -2382,7 +2483,8 @@ function gen_config(var)
 								port = value.server_port,
 								public_key = value.peer_public_key,
 								pre_shared_key = value.pre_shared_key,
-								allowed_ips = {"0.0.0.0/0"},
+								allowed_ips = {"0.0.0.0/0", "::/0"},
+								persistent_keepalive_interval = value.persistent_keepalive_interval,
 								reserved = value.reserved
 							}
 						},
@@ -2468,7 +2570,7 @@ function gen_proto_config(var)
 		}
 		if outbound then table.insert(outbounds, outbound) end
 	end
-	
+
 	local config = {
 		log = {
 			disabled = true,

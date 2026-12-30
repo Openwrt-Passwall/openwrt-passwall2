@@ -1,7 +1,7 @@
 <%+cbi/valueheader%>
 <%
 --	Template Developers:
---		- lwb1978
+--		- lwbwrt
 --	Copyright: copyright(c)2025–2027
 --	Description: Passwall(2) UI template
 local json = require "luci.jsonc"
@@ -35,10 +35,10 @@ local groups = {}
 local group_order = {}
 for _, item in ipairs(values) do
 	local g = item.group
-	if not g or g == "" then 
-		g = translate("default") 
+	if not g or g == "" then
+		g = translate("default")
 	end
-	if not groups[g] then 
+	if not groups[g] then
 		groups[g] = {}
 		table.insert(group_order, g)
 	end
@@ -63,7 +63,7 @@ local function idSafe(id)
 end
 %>
 
-<div id="<%=cbid%>" class="cbi-input-select" style="display:inline-block;">
+<div id="<%=cbid%>" class="cbi-input-select mv-container" style="display:inline-block;">
 	<div style="display:none !important;">
 		<select id="<%=cbid%>.ref" class="cbi-input-select" style="display:none !important;">
 			<option value>placeholder</option>

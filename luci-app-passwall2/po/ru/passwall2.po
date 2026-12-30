@@ -109,6 +109,9 @@ msgstr "SOCKS-сервер"
 msgid "Current Node"
 msgstr "Активный сервер"
 
+msgid "Port Status"
+msgstr "Состояние портов"
+
 msgid "Listen Port"
 msgstr "Порт прослушивания"
 
@@ -434,6 +437,12 @@ msgstr "Количество предпочтительных узлов"
 msgid "The load balancer selects the optimal number of nodes, and traffic is randomly distributed among them."
 msgstr "Балансировщик выбирает указанное количество наилучших узлов и распределяет трафик между ними случайным образом."
 
+msgid "Maximum RTT (second)"
+msgstr "Максимальное RTT (секунды)"
+
+msgid "The maximum acceptable RTT duration for speed tests."
+msgstr "Максимально допустимая длительность RTT при проверке скорости."
+
 msgid "Failure Tolerance (%)"
 msgstr "Допуск на отказ (%)"
 
@@ -508,6 +517,9 @@ msgstr "Экспорт в ссылку"
 
 msgid "Generate QRCode"
 msgstr "Сгенерировать QR-код"
+
+msgid "Share URL is too long to generate a QR code."
+msgstr "Ссылка для обмена слишком длинная для создания QR-кода."
 
 msgid "Export Config File"
 msgstr "Экспорт конфигурации"
@@ -604,6 +616,9 @@ msgstr "Размер окна приёма соединения QUIC"
 
 msgid "QUIC concurrent bidirectional streams"
 msgstr "Макс. количество одновременных двунаправленных потоков QUIC"
+
+msgid "Keep Alive"
+msgstr "Поддержание соединения"
 
 msgid "QUIC KeepAlive interval"
 msgstr "Интервал QUIC KeepAlive"
@@ -763,6 +778,18 @@ msgstr "Список прямых IP-адресов"
 
 msgid "These had been joined ip addresses will connect directly (not entering the core)."
 msgstr "Эти объединенные IP-адреса будут подключаться напрямую (не входя в ядро ​​сети)."
+
+msgid "Direct User"
+msgstr "Непосредственный пользователь"
+
+msgid "The specified users will connect directly (not entering the core)."
+msgstr "Указанные пользователи будут подключаться напрямую (не проходя через ядро)."
+
+msgid "Direct Group"
+msgstr "Прямая Группа"
+
+msgid "The specified groups will connect directly (not entering the core)."
+msgstr "IP-адреса указанных групп будут подключаться напрямую (не проходя через ядро)."
 
 msgid "Sniffing"
 msgstr "Анализ трафика"
@@ -1217,28 +1244,28 @@ msgstr "Неверный формат IPv6, пожалуйста, введите
 msgid "Not true format, please re-enter!"
 msgstr "Неверный формат, пожалуйста, введите заново!"
 
-msgid "Plaintext: If this string matches any part of the targeting domain, this rule takes effet. Example: rule 'sina.com' matches targeting domain 'sina.com', 'sina.com.cn' and 'www.sina.com', but not 'sina.cn'."
+msgid "Plaintext: If this string matches any part of the targeting domain, this rule takes effect. Example: rule 'sina.com' matches targeting domain 'sina.com', 'sina.com.cn' and 'www.sina.com', but not 'sina.cn'."
 msgstr "Текст: правило срабатывает, если строка встречается в любом месте домена. Например, 'sina.com' совпадёт с 'sina.com', 'sina.com.cn', 'www.sina.com', но не с 'sina.cn'."
 
-msgid "Regular expression: Begining with 'regexp:', the rest is a regular expression. When the regexp matches targeting domain, this rule takes effect. Example: rule 'regexp:\\.goo.*\\.com$' matches 'www.google.com' and 'fonts.googleapis.com', but not 'google.com'."
+msgid "Regular expression: Beginning with 'regexp:', the rest is a regular expression. When the regexp matches targeting domain, this rule takes effect. Example: rule 'regexp:\\.goo.*\\.com$' matches 'www.google.com' and 'fonts.googleapis.com', but not 'google.com'."
 msgstr "Регулярное выражение: начинается с 'regexp:', далее — шаблон. Правило срабатывает при совпадении. Например, 'regexp:\\.goo.*\\.com$' совпадёт с 'www.google.com' и 'fonts.googleapis.com', но не с 'google.com'."
 
-msgid "Subdomain (recommended): Begining with 'domain:' and the rest is a domain. When the targeting domain is exactly the value, or is a subdomain of the value, this rule takes effect. Example: rule 'domain:v2ray.com' matches 'www.v2ray.com', 'v2ray.com', but not 'xv2ray.com'."
+msgid "Subdomain (recommended): Beginning with 'domain:' and the rest is a domain. When the targeting domain is exactly the value, or is a subdomain of the value, this rule takes effect. Example: rule 'domain:v2ray.com' matches 'www.v2ray.com', 'v2ray.com', but not 'xv2ray.com'."
 msgstr "Поддомен (рекомендуется): начинается с 'domain:', далее — домен. Правило срабатывает для точного совпадения или любого поддомена. Например, 'domain:v2ray.com' совпадёт с 'www.v2ray.com' и 'v2ray.com', но не с 'xv2ray.com'."
 
-msgid "Full domain: Begining with 'full:' and the rest is a domain. When the targeting domain is exactly the value, the rule takes effect. Example: rule 'domain:v2ray.com' matches 'v2ray.com', but not 'www.v2ray.com'."
+msgid "Full domain: Beginning with 'full:' and the rest is a domain. When the targeting domain is exactly the value, the rule takes effect. Example: rule 'full:v2ray.com' matches 'v2ray.com', but not 'www.v2ray.com'."
 msgstr "Полное совпадение: начинается с 'full:', далее — домен. Правило срабатывает только при точном совпадении. Например, 'full:v2ray.com' совпадёт только с 'v2ray.com', но не с 'www.v2ray.com'."
 
-msgid "Sing-Box rule-set: Begining with 'rule-set:remote:' or 'rule-set:local:'"
+msgid "Sing-Box rule-set: Beginning with 'rule-set:remote:' or 'rule-set:local:'"
 msgstr "Набор правил Sing-Box: начинается с 'rule-set:remote:' или 'rule-set:local:'"
 
 msgid "Such as:"
 msgstr "Например:"
 
-msgid "Pre-defined domain list: Begining with 'geosite:' and the rest is a name, such as geosite:google or geosite:cn."
+msgid "Pre-defined domain list: Beginning with 'geosite:' and the rest is a name, such as geosite:google or geosite:cn."
 msgstr "Предопределённый список: начинается с 'geosite:', далее — имя набора, например geosite:google или geosite:cn."
 
-msgid "Annotation: Begining with #"
+msgid "Annotation: Beginning with #"
 msgstr "Комментарий начинается с #"
 
 msgid "Invert match result."
@@ -1369,6 +1396,9 @@ msgstr "Используется, если в ссылке на узел это�
 
 msgid "%s Node Use Type"
 msgstr "Тип использования сервера %s"
+
+msgid "Other"
+msgstr "Другие"
 
 msgid "UDP relay mode"
 msgstr "Режим ретрансляции UDP"
@@ -1574,8 +1604,11 @@ msgstr "Не удалось переместить файл в: %s"
 msgid "An XHttpObject in JSON format, used for sharing."
 msgstr "XHttpObject в формате JSON, используется для обмена настройками."
 
-msgid "Enable Mux.Cool"
-msgstr "Включить Mux.Cool"
+msgid "Multiplex"
+msgstr "Мультиплексирование"
+
+msgid "Mux protocol"
+msgstr "Протокол мультиплексирования"
 
 msgid "Mux concurrency"
 msgstr "Макс. параллельных соединений"
@@ -1583,14 +1616,20 @@ msgstr "Макс. параллельных соединений"
 msgid "XUDP Mux concurrency"
 msgstr "Макс. параллельных соединений XUDP"
 
+msgid "XUDP UDP/443 policy"
+msgstr "Политика XUDP для UDP/443"
+
+msgid "Reject"
+msgstr "Отклонить"
+
+msgid "Allow multiplexing"
+msgstr "Разрешить мультиплексирование"
+
+msgid "Skip multiplexing"
+msgstr "Пропустить без мультиплексирования"
+
 msgid "Padding"
 msgstr "Заполнение"
-
-msgid "Enable early data"
-msgstr "Включить 0-RTT данные"
-
-msgid "Early data length"
-msgstr "Макс. длина 0-RTT данных"
 
 msgid "Early data header name"
 msgstr "Имя HTTP-заголовка для 0-RTT"
@@ -2085,9 +2124,6 @@ msgstr "【%s】 ошибка процесса %s, этот прозрачный
 msgid "Analyzing the node configuration of the Socks service..."
 msgstr "Анализ конфигурации сервера для SOCKS-сервиса..."
 
-msgid "Log file is too long, clear it!"
-msgstr "Файл журнала слишком большой, выполняется очистка!"
-
 msgid "The task is currently running automatically as a scheduled task; no reconfiguration of the scheduled task is required."
 msgstr "Задача уже выполняется автоматически по расписанию, повторная настройка не требуется."
 
@@ -2406,20 +2442,8 @@ msgstr "Обновление [%s]"
 msgid "Matching node:"
 msgstr "Найденный сервер:"
 
-msgid "First Matching node:"
-msgstr "Первый подходящий сервер:"
-
-msgid "Second Matching node:"
-msgstr "Второй подходящий сервер:"
-
-msgid "Third Matching node:"
-msgstr "Третий подходящий сервер:"
-
-msgid "Fourth Matching node:"
-msgstr "Четвёртый подходящий сервер:"
-
-msgid "Fifth Matching node:"
-msgstr "Пятый подходящий сервер:"
+msgid "Matching node (priority %d):"
+msgstr "Подходящий сервер (приоритет %d):"
 
 msgid "Unable to find the best matching node, now replaced with:"
 msgstr "Не удалось найти наилучший сервер, текущая замена:"
@@ -2523,6 +2547,9 @@ msgstr "Параметры обновления"
 msgid "MASQUE Path"
 msgstr "Путь MASQUE"
 
+msgid "MASQUE XMUX connections"
+msgstr "Количество соединений MASQUE XMUX"
+
 msgid "Custom HTTP Headers"
 msgstr "Пользовательские HTTP-заголовки"
 
@@ -2597,3 +2624,63 @@ msgstr "Показать все строки"
 
 msgid "The filter only hides rows on this page and changes nothing on the router. Select all skips hidden rows."
 msgstr "Фильтр только скрывает строки на этой странице и ничего не меняет на роутере. «Выделить все» пропускает скрытые строки."
+
+msgid "Subscription conversion: discard SS node %s, unsupported cipher: %s"
+msgstr "Преобразование подписки: узел SS %s пропущен, неподдерживаемый шифр: %s"
+
+msgid "Subscription conversion: discard SS node %s, unsupported plugin: %s"
+msgstr "Преобразование подписки: узел SS %s пропущен, неподдерживаемый плагин: %s"
+
+msgid "Subscription conversion: discard Hysteria node %s, unsupported transport: %s"
+msgstr "Преобразование подписки: узел Hysteria %s пропущен, неподдерживаемый транспорт: %s"
+
+msgid "Subscription conversion: discard TUIC node %s, TUIC v4 is not supported."
+msgstr "Преобразование подписки: узел TUIC %s пропущен, TUIC v4 не поддерживается."
+
+msgid "Subscription conversion: discard TUIC node %s, authentication information is incomplete."
+msgstr "Преобразование подписки: узел TUIC %s пропущен, неполные данные аутентификации."
+
+msgid "Subscription conversion: discard AnyTLS node %s, Sing-Box does not support AnyTLS + %s"
+msgstr "Преобразование подписки: узел AnyTLS %s пропущен, Sing-Box не поддерживает AnyTLS + %s"
+
+msgid "Subscription conversion: discard Snell node %s, Sing-Box does not support Snell + %s"
+msgstr "Преобразование подписки: узел Snell %s пропущен, Sing-Box не поддерживает Snell + %s"
+
+msgid "Subscription conversion: discard Snell node %s, Sing-Box does not support Snell versions below 4."
+msgstr "Преобразование подписки: узел Snell %s пропущен, Sing-Box не поддерживает версии Snell ниже 4."
+
+msgid "Subscription conversion: discard WireGuard node %s, the current core does not support AmneziaWG."
+msgstr "Преобразование подписки: узел WireGuard %s пропущен, текущее ядро не поддерживает AmneziaWG."
+
+msgid "Subscription conversion: discard MASQUE node %s, the current core does not support h3-l4proxy transport."
+msgstr "Преобразование подписки: узел MASQUE %s пропущен, текущее ядро не поддерживает транспорт h3-l4proxy."
+
+msgid "Subscription conversion: skip a malformed node."
+msgstr "Преобразование подписки: узел с неполным форматом пропущен."
+
+msgid "Subscription conversion: discard node %s, node information is incomplete."
+msgstr "Преобразование подписки: узел %s пропущен, неполные данные узла."
+
+msgid "Subscription conversion: discard node %s, invalid bandwidth format."
+msgstr "Преобразование подписки: узел %s пропущен, неверный формат пропускной способности."
+
+msgid "Subscription conversion: discard unsupported node %s, node type: %s"
+msgstr "Преобразование подписки: неподдерживаемый узел %s пропущен, тип узла: %s"
+
+msgid "Subscription conversion: extracted node domain DNS: %s"
+msgstr "Преобразование подписки: получен DNS для доменов узлов: %s"
+
+msgid "Subscription conversion: YAML parsing failed: %s"
+msgstr "Преобразование подписки: ошибка разбора YAML: %s"
+
+msgid "Subscription conversion: Clash subscription detected, converting..."
+msgstr "Преобразование подписки: обнаружена подписка Clash, выполняется преобразование..."
+
+msgid "Subscription conversion: discard node %s, conversion failed."
+msgstr "Преобразование подписки: узел %s пропущен, ошибка преобразования."
+
+msgid "Note: Auto tries to extract node DNS from Clash subscriptions. Disable skips extraction."
+msgstr "Примечание: в режиме «Авто» выполняется извлечение DNS узлов из подписок Clash. «Отключить» отменяет извлечение."
+
+msgid "Never expires"
+msgstr "Бессрочно"

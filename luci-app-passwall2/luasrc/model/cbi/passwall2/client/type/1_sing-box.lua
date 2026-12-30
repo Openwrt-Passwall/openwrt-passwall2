@@ -9,7 +9,8 @@ local m, s1 = ...
 local type_name = "sing-box"
 
 s1.fields["type"]:value(type_name, "Sing-Box")
-if not s1.fields["type"].default then
+if not s1.val["type"] then
+	s1.val["type"] = type_name
 	s1.fields["type"].default = type_name
 end
 
@@ -76,11 +77,7 @@ o:value("_urltest", translate("URLTest"))
 o:value("_shunt", translate("Shunt"))
 o:value("_iface", translate("Custom Interface"))
 
-local protocol_val = m:get(s.section, "protocol")
-local formvalue_proto = s.fields["protocol"]:formvalue(s.section)
-if formvalue_proto then
-	protocol_val = formvalue_proto
-end
+local protocol_val = api.cbi_preview_protocol(s, s1)
 
 local load_urltest_options = protocol_val == "_urltest"
 local load_shunt_options = protocol_val == "_shunt"
@@ -715,7 +712,7 @@ if singbox_tags:find("with_utls") then
 
 	o = s:option(Value, "reality_publicKey", translate("Public Key"))
 	o:depends({ reality = true })
-	
+
 	o = s:option(Value, "reality_shortId", translate("Short Id"))
 	o:depends({ reality = true })
 end
@@ -768,6 +765,10 @@ if singbox_tags:find("with_wireguard") then
 
 	o = s:option(Value, "wireguard_reserved", translate("Reserved"), translate("Decimal numbers separated by \",\" or Base64-encoded strings."))
 	o:depends({ protocol = "wireguard" })
+
+	o = s:option(Value, "wireguard_keepAlive", translate("Keep Alive"))
+	o.default = "0"
+	o:depends({ protocol = "wireguard" })
 end
 
 -- [[ TCP ]]--
@@ -809,16 +810,6 @@ o:depends({ transport = "ws" })
 o = s:option(Value, "ws_path", translate("WebSocket Path"))
 o.placeholder = "/"
 o:depends({ transport = "ws" })
-
-o = s:option(Flag, "ws_enableEarlyData", translate("Enable early data"))
-o:depends({ transport = "ws" })
-
-o = s:option(Value, "ws_maxEarlyData", translate("Early data length"))
-o.default = "1024"
-o:depends({ ws_enableEarlyData = true })
-
-o = s:option(Value, "ws_earlyDataHeaderName", translate("Early data header name"), translate("Recommended value: Sec-WebSocket-Protocol"))
-o:depends({ ws_enableEarlyData = true })
 
 -- [[ HTTPUpgrade ]]--
 o = s:option(Value, "httpupgrade_host", translate("HTTPUpgrade Host"))
@@ -865,14 +856,14 @@ o:depends({ protocol = "naive" })
 o:depends({ protocol = "masque" })
 
 -- [[ Mux ]]--
-o = s:option(Flag, "mux", translate("Mux"))
+o = s:option(Flag, "mux", translate("Multiplex") .. " (Mux)")
 o.rmempty = false
 o:depends({ protocol = "vmess" })
 o:depends({ protocol = "vless", flow = "" })
 o:depends({ protocol = "shadowsocks", uot = "" })
 o:depends({ protocol = "trojan" })
 
-o = s:option(ListValue, "mux_type", translate("Mux"))
+o = s:option(ListValue, "mux_type", translate("Mux protocol"))
 o:value("smux")
 o:value("yamux")
 o:value("h2mux")

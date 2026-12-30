@@ -9,6 +9,8 @@ require 'luci.sys'
 local api = require "luci.passwall2.api"
 local c_config = api.c_config
 
+loadfile("/usr/share/passwall2/clash_subconverter.lua")()
+
 local datatypes = api.datatypes
 local split = api.split
 local base64Decode = api.base64Decode
@@ -67,8 +69,6 @@ uci:revert(c_config)
 math.randomseed(os.time() + math.floor(os.clock() * 1000))
 local restart_required = false
 
-local lyaml = require "lyaml"
-
 local has_ss_rust = api.is_finded("sslocal")
 local has_ssr = api.is_finded("ssr-local") and api.is_finded("ssr-redir")
 local has_singbox = api.finded_com("sing-box")
@@ -100,6 +100,7 @@ local DEFAULT_TROJAN_TYPE = api.get_core("trojan_type", {{has_singbox,"sing-box"
 local DEFAULT_VMESS_TYPE = api.get_core("vmess_type", {{has_xray,"xray"},{has_singbox,"sing-box"}})
 local DEFAULT_VLESS_TYPE = api.get_core("vless_type", {{has_xray,"xray"},{has_singbox,"sing-box"}})
 local DEFAULT_HYSTERIA2_TYPE = api.get_core("hysteria2_type", {{has_singbox,"sing-box"},{has_xray,"xray"}})
+local DEFAULT_OTHER_TYPE = api.get_core("other_type", {{has_singbox,"sing-box"},{has_xray,"xray"}})
 local core_has = {
 	["xray"] = has_xray,
 	["sing-box"] = has_singbox,
@@ -155,7 +156,7 @@ do
 	if true then
 		local szType = "@global[0]"
 		local option = "node"
-		
+
 		local node_id = uci_get(szType, option)
 		CONFIG[#CONFIG + 1] = {
 			log = true,
@@ -229,6 +230,7 @@ do
 	if true then
 		local i = 0
 		local option = "lbss"
+		local usedNodes = {}
 		local function is_ip_port(str)
 			if type(str) ~= "string" then return false end
 			local ip, port = str:match("^([%d%.]+):(%d+)$")
@@ -237,9 +239,13 @@ do
 		uci_foreach("haproxy_config", function(t)
 			i = i + 1
 			local node_id = t[option]
+			-- Share selected nodes within each listening port to avoid duplicate backends.
+			local port = t.haproxy_port or ""
+			usedNodes[port] = usedNodes[port] or {}
 			CONFIG[#CONFIG + 1] = {
 				log = true,
 				id = t[".name"],
+				usedNodes = usedNodes[port],
 				remarks = i18n.translatef("HAProxy node list [%s]", i),
 				currentNode = node_id and uci_get(node_id) or nil,
 				set = function(o, server)
@@ -475,6 +481,7 @@ end
 
 -- Retrieve subscribe information (remaining data allowance, expiration time).
 local subscribe_info = {}
+local subscribe_info_from_headers = {}
 local function get_subscribe_info(cfgid, value)
 	if type(cfgid) ~= "string" or cfgid == "" or type(value) ~= "string" then
 		return
@@ -513,344 +520,85 @@ local function set_ss_implementation(ss_type, result)
 	return result
 end
 
-local function parseClashNode(node, add_mode, group, sub_cfg)
-	local sub_allowinsecure = DEFAULT_ALLOWINSECURE
-	local sub_ss_type = DEFAULT_SS_TYPE
-	local sub_trojan_type = DEFAULT_TROJAN_TYPE
-	local sub_vmess_type = DEFAULT_VMESS_TYPE
-	local sub_vless_type = DEFAULT_VLESS_TYPE
-	local sub_hysteria2_type = DEFAULT_HYSTERIA2_TYPE
-	local sub_hy_up_mbps, sub_hy_down_mbps
-	if sub_cfg then
-		if sub_cfg.allowInsecure and sub_cfg.allowInsecure ~= "1" then
-			sub_allowinsecure = nil
-		end
-		local ss_type = sub_cfg.ss_type or "global"
-		if ss_type ~= "global" and core_has[ss_type] then
-			sub_ss_type = ss_type
-		end
-		local trojan_type = sub_cfg.trojan_type or "global"
-		if trojan_type ~= "global" and core_has[trojan_type] then
-			sub_trojan_type = trojan_type
-		end
-		local vmess_type = sub_cfg.vmess_type or "global"
-		if vmess_type ~= "global" and core_has[vmess_type] then
-			sub_vmess_type = vmess_type
-		end
-		local vless_type = sub_cfg.vless_type or "global"
-		if vless_type ~= "global" and core_has[vless_type] then
-			sub_vless_type = vless_type
-		end
-		local hysteria2_type = sub_cfg.hysteria2_type or "global"
-		if hysteria2_type ~= "global" and core_has[hysteria2_type] then
-			sub_hysteria2_type = hysteria2_type
-		end
-		sub_hy_up_mbps = sub_cfg.hysteria_up_mbps
-		sub_hy_down_mbps = sub_cfg.hysteria_down_mbps
-	end
-	local result = {
-		timeout = 60,
-		add_mode = add_mode, -- `0` for manual configuration, `1` for import, `2` for subscription
-		group = group
-	}
-	result.remarks = node.name
-	result.address = node.server
-	result.port = node.port
-
-	if node.type == 'ss' then
-		result = set_ss_implementation(sub_ss_type, result)
-		if not result then return nil end
-		result.method = node.cipher
-		result.ss_method = node.cipher
-		result.password = node.password
-		if node.plugin == "obfs" then
-			result.plugin = "obfs-local"
-		elseif node.plugin == "v2ray-plugin" then
-			result.plugin = "v2ray-plugin"
-		end
-		if result.plugin then
-			result.plugin_enabled = "1"
-			if result.type == 'Xray' then
-				if result.plugin ~= "obfs-local" then
-					result.plugin_enabled = nil
-					result.error_msg = i18n.translatef("%s unsupport SS %s plugin.", "Xray", result.plugin)
-				end
-			elseif result.type == 'sing-box' then
-				if result.plugin ~= "obfs-local" and result.plugin ~= "v2ray-plugin" then
-					result.plugin_enabled = nil
-					result.error_msg = i18n.translatef("%s unsupport SS %s plugin.", "Sing-Box", result.plugin)
-				end
-			end
-			if node["plugin-opts"] and result.plugin_enabled == "1" then
-				if node.plugin == "obfs" then
-					local plugin_opts = ""
-					local opts_mode = node["plugin-opts"].mode
-					if opts_mode then
-						plugin_opts = plugin_opts .. "obfs=" .. opts_mode .. ";"
-					end
-					local opts_host = node["plugin-opts"].host
-					if opts_host then
-						plugin_opts = plugin_opts .. "obfs-host=" .. opts_host
-					end
-					result.plugin_opts = plugin_opts
-				elseif node.plugin == "v2ray-plugin" then
-					local plugin_opts = ""
-					local opts_mode = node["plugin-opts"].mode
-					local opts_tls = node["plugin-opts"].tls
-					if opts_tls then
-						plugin_opts = plugin_opts .. "tls;"
-					end
-					local opts_skip_cert_verify = node["plugin-opts"]["skip-cert-verify"]
-					local opts_host = node["plugin-opts"].host
-					if opts_host then
-						plugin_opts = plugin_opts .. "host=" .. opts_host .. ";"
-					end
-					local opts_path = node["plugin-opts"].path
-					local opts_mux = node["plugin-opts"].mux
-					if node["plugin-opts"].headers then
-						--todo
-					end
-					result.plugin_opts = plugin_opts
-				end
-			end
-		end
-	elseif node.type == 'ssr' then
-		if not has_ssr then
-			log(2, i18n.translatef("Skipping the %s node is due to incompatibility with the %s core program or incorrect node usage type settings.", "SSR", "shadowsocksr-libev"))
-			return nil
-		end
-		result.type = "SSR"
-		result.method = node.cipher
-		result.password = node.password
-		result.obfs = node.obfs
-		result.protocol = node.protocol
-		result.obfs_param = node["obfs-param"]
-		result.protocol_param = node["protocol-param"]
-	elseif node.type == 'vmess' then
-		if sub_vmess_type == "sing-box" and has_singbox then
-			result.type = 'sing-box'
-		elseif sub_vmess_type == "xray" and has_xray then
-			result.type = "Xray"
-		else
-			log(2, i18n.translatef("Skipping the %s node is due to incompatibility with the %s core program or incorrect node usage type settings.", "VMess", "VMess"))
-			return nil
-		end
-		result.protocol = 'vmess'
-		result.uuid = node.uuid
-		result.alter_id = node.alterId
-		result.security = node.cipher or "auto"
-		result.tcp_fast_open = node.tfo
-		result.tls = "0"
-		if node.tls then
-			result.tls = "1"
-			result.tls_serverName = node.servername or ""
-			local insecure = node["skip-cert-verify"]
-			result.tls_allowInsecure = insecure and "1" or "0"
-			if sub_allowinsecure then
-				result.tls_allowInsecure = "1"
-			end
-		end
-		result.transport = node.network and string.lower(node.network) or "tcp"
-		if result.type == "sing-box" and result.transport == "raw" then 
-			result.transport = "tcp"
-		elseif result.type == "Xray" and result.transport == "tcp" then
-			result.transport = "raw"
-		end
-		if result.transport == 'ws' then
-			local ws_opts = node["ws-opts"]
-			if ws_opts then
-				if ws_opts.headers then
-					result.ws_host = ws_opts.headers.Host or ws_opts.headers.host
-				end
-				if ws_opts.path then
-					result.ws_path = ws_opts.path
-					if ws_opts["max-early-data"] then
-						if result.type == "sing-box" then
-							result.ws_enableEarlyData = "1"
-							result.ws_maxEarlyData = tonumber(ws_opts["max-early-data"])
-							result.ws_earlyDataHeaderName = "Sec-WebSocket-Protocol"
-						elseif result.type == "Xray" then
-							result.ws_path = result.ws_path .. "?ed=" .. ws_opts["max-early-data"]
-						end
-					end
-				end
-			end
-		elseif result.transport == 'h2' then
-			local h2_opts = node["h2-opts"]
-			if h2_opts then
-				if result.type == "sing-box" then
-					result.http_path = h2_opts.path
-					result.http_host = h2_opts.host
-				elseif result.type == "Xray" then
-					result.xhttp_mode = "stream-one"
-					result.xhttp_path = h2_opts.path
-					result.xhttp_host = h2_opts.host
-				end
-			end
-		elseif result.transport == 'grpc' then
-			local grpc_opts = node["grpc-opts"]
-			if grpc_opts then
-				result.grpc_serviceName = grpc_opts["grpc-service-name"]
-			end
-		end
-	elseif node.type == 'vless' then
-		if sub_vless_type == "sing-box" and has_singbox then
-			result.type = 'sing-box'
-		elseif sub_vless_type == "xray" and has_xray then
-			result.type = "Xray"
-		else
-			log(2, i18n.translatef("Skipping the %s node is due to incompatibility with the %s core program or incorrect node usage type settings.", "VLESS", "VLESS"))
-			return nil
-		end
-		result.protocol = "vless"
-		result.uuid = node.uuid
-		result.tcp_fast_open = node.tfo
-		result.encryption = node.cipher or "none"
-		result.flow = node.flow
-		result.tls = "0"
-		if node.tls then
-			result.tls = "1"
-			result.tls_serverName = node.servername or ""
-			local insecure = node["skip-cert-verify"]
-			result.tls_allowInsecure = insecure and "1" or "0"
-			if sub_allowinsecure then
-				result.tls_allowInsecure = "1"
-			end
-		end
-		if node.tls and node["reality-opts"] and node["reality-opts"]["public-key"] then
-			result.reality = "1"
-			result.reality_publicKey = (node["reality-opts"] and node["reality-opts"]["public-key"]) or nil
-			result.reality_shortId = (node["reality-opts"] and node["reality-opts"]["short-id"]) or nil
-		end
-		result.transport = node.network and string.lower(node.network) or "tcp"
-		if result.type == "sing-box" and result.transport == "raw" then 
-			result.transport = "tcp"
-		elseif result.type == "Xray" and result.transport == "tcp" then
-			result.transport = "raw"
-		end
-		if result.transport == 'ws' then
-			local ws_opts = node["ws-opts"]
-			if ws_opts then
-				if ws_opts.headers then
-					result.ws_host = ws_opts.headers.Host or ws_opts.headers.host
-				end
-				if ws_opts.path then
-					result.ws_path = ws_opts.path
-					if ws_opts["max-early-data"] then
-						if result.type == "sing-box" then
-							result.ws_enableEarlyData = "1"
-							result.ws_maxEarlyData = tonumber(ws_opts["max-early-data"])
-							result.ws_earlyDataHeaderName = "Sec-WebSocket-Protocol"
-						elseif result.type == "Xray" then
-							result.ws_path = result.ws_path .. "?ed=" .. ws_opts["max-early-data"]
-						end
-					end
-				end
-			end
-		end
-	elseif node.type == 'trojan' then
-		if sub_trojan_type == "sing-box" and has_singbox then
-			result.type = 'sing-box'
-			result.protocol = 'trojan'
-		elseif sub_trojan_type == "xray" and has_xray then
-			result.type = 'Xray'
-			result.protocol = 'trojan'
-		else
-			log(2, i18n.translatef("Skipping the %s node is due to incompatibility with the %s core program or incorrect node usage type settings.", "Trojan", "Trojan"))
-			return nil
-		end
-		result.password = node.password
-		result.tls = '1'
-		result.tls_serverName = node.sni or ""
-		local insecure = node["skip-cert-verify"]
-		result.tls_allowInsecure = insecure and "1" or "0"
-		if sub_allowinsecure then
-			result.tls_allowInsecure = "1"
-		end
-		if node.alpn then
-			--todo
-		end
-		if node.network == "grpc" then
-			if node["grpc-opts"] then
-				result.grpc_serviceName = node["grpc-opts"]["grpc-service-name"]
-			end
-		elseif node.network == "ws" then
-			local ws_opts = node["ws-opts"]
-			if ws_opts then
-				result.ws_path = ws_opts.path
-				if ws_opts.headers then
-					result.ws_host = ws_opts.headers.Host or ws_opts.headers.host
-				end
-			end
-		end
-	elseif node.type == 'anytls' then
-		if has_singbox then
-			result.type = 'sing-box'
-			result.protocol = "anytls"
-		else
-			log(2, i18n.translatef("Skip the %s node because the %s core program is not installed.", "AnyTLS", "Sing-Box 1.12"))
-			return nil
-		end
-		result.password = node.password
-		result.tls = '1'
-		result.tls_serverName = node.sni or ""
-		local insecure = node["skip-cert-verify"]
-		result.tls_allowInsecure = insecure and "1" or "0"
-		if sub_allowinsecure then
-			result.tls_allowInsecure = "1"
-		end
-		if node["client-fingerprint"] then
-			result.utls = "1"
-			result.fingerprint = node["client-fingerprint"]
-		end
-		if node.tls and node["reality-opts"] and node["reality-opts"]["public-key"] then
-			result.reality = "1"
-			result.reality_publicKey = node["reality-opts"]["public-key"]
-			result.reality_shortId = node["reality-opts"]["short-id"]
-		end
-		if node["disable-reuse"] then
-			result.anytls_disable_reuse = "1"
-		end
-	elseif node.type == 'snell' then
-		if has_singbox then
-			result.type = 'sing-box'
-			result.protocol = "snell"
-		else
-			log(2, i18n.translatef("Skip the %s node because the %s core program is not installed.", "Snell", "Sing-Box 1.14"))
-			return nil
-		end
-		result.password = node.password
-		result.snell_psk = node.psk
-		result.snell_version = node.version or "4"
-		if result.snell_version == "4" then
-			local obfs_opts = node["obfs-opts"] or {}
-			result.snell_obfs_mode = obfs_opts.mode or "none"
-			result.snell_obfs_host = obfs_opts.host
-		else
-			result.snell_mode = "default"
-		end
-		result.snell_reuse = node.reuse and "1" or "0"
-	end
-	if not result.remarks or result.remarks == "" then
-		if result.address and result.port then
-			result.remarks = result.address .. ':' .. result.port
-		else
-			result.remarks = "NULL"
+local function parse_node_url(content, legacy_auth)
+	local input = "node://" .. content
+	local url = api.parseURL(input)
+	if legacy_auth then
+		local auth, endpoint = content:match("^([^@#]*)@(.*)$")
+		-- Legacy links split at the first @ before parsing the query.
+		-- This lets credentials contain an unescaped slash.
+		if auth and (not url or url.userinfo ~= auth or endpoint:find("^[^#]*@")) then
+			input = "node://" .. endpoint:gsub("^([^@#]*)@[^#]*", "%1")
+			url = api.parseURL(input) or api.parseURL(input, true)
+			url.userinfo = auth
 		end
 	end
-	return result
+	return url or api.parseURL(input, true)
 end
 
--- Processing Clash data
-local function processClashData(content, add_mode, group, sub_cfg)
-	local results = {}
-	for i, node in ipairs(content.proxies or {}) do
-		local result = parseClashNode(node, add_mode, group, sub_cfg)
-		if result then
-			table.insert(results, result)
+local function node_address(url, default_port)
+	local host = url.host or ""
+	if url.port then
+		-- Subscription ports are strings and may have leading zeroes.
+		return url.hostname, host:match(":(%d+)$")
+	end
+	-- Preserve empty and non-numeric port handling for legacy links.
+	local address, port = host:match("^%[([^%]]+)%]:(.*)$")
+	if not address and url.hostname == host then
+		address, port = host:match("^([^:]+):(.*)$")
+	end
+	return address or url.hostname or host, (port and port ~= "") and port or default_port
+end
+
+local function parse_host_port(host_port, default_port)
+	local host = (host_port or ""):match("^[^/]*")
+	if host:find("[@?#]") then
+		-- The caller already extracted the host from the legacy payload.
+		return node_address({ host = host, hostname = host }, default_port)
+	end
+	return node_address(parse_node_url(host), default_port)
+end
+
+local function parse_query(search, mode, strip_query_slash)
+	-- Legacy parsers used the first query segment, sometimes stripping / before ?.
+	local query = search and search:match("^[^?]*")
+	if strip_query_slash and query ~= search then
+		query = query:gsub("/$", "")
+	end
+	local params = {}
+	local decode_key = mode == "decode" or mode == "plus"
+	for _, item in ipairs(split(query, "&")) do
+		local pos = item:find("=", 1, true)
+		if pos and pos > 1 then
+			local key, value = item:sub(1, pos - 1), item:sub(pos + 1)
+			if decode_key then
+				key = UrlDecode(key)
+			end
+			if mode == "lower" or decode_key then
+				key = key:lower()
+			end
+			if mode == "plus" then
+				value = UrlDecode(value:gsub("%+", "%%2B"))
+			elseif mode ~= "raw" then
+				value = UrlDecode(value)
+			end
+			params[key] = value
 		end
 	end
-	return results
+	return params
+end
+
+local function parse_raw_http_list(value)
+	if not value or value == "" then return nil end
+	-- v2rayN shares RAW HTTP Host and Path lists as comma-separated strings.
+	local items = type(value) == "string" and split(value, ",") or value
+	if type(items) ~= "table" then return nil end
+	local values = {}
+	for _, item in ipairs(items) do
+		item = api.trim(item)
+		if item ~= "" then values[#values + 1] = item end
+	end
+	return #values > 0 and values or nil
 end
 
 -- Processing data
@@ -862,6 +610,7 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 	local sub_vmess_type = DEFAULT_VMESS_TYPE
 	local sub_vless_type = DEFAULT_VLESS_TYPE
 	local sub_hysteria2_type = DEFAULT_HYSTERIA2_TYPE
+	local sub_other_type = DEFAULT_OTHER_TYPE
 	local sub_hy_up_mbps, sub_hy_down_mbps
 	if sub_cfg then
 		if sub_cfg.allowInsecure and sub_cfg.allowInsecure ~= "1" then
@@ -886,6 +635,10 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 		local hysteria2_type = sub_cfg.hysteria2_type or "global"
 		if hysteria2_type ~= "global" and core_has[hysteria2_type] then
 			sub_hysteria2_type = hysteria2_type
+		end
+		local other_type = sub_cfg.other_type or "global"
+		if other_type ~= "global" and core_has[other_type] then
+			sub_other_type = other_type
 		end
 		sub_hy_up_mbps = sub_cfg.hysteria_up_mbps
 		sub_hy_down_mbps = sub_cfg.hysteria_down_mbps
@@ -914,14 +667,8 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 		result.protocol = hostInfo[#hostInfo-3]
 		result.method = hostInfo[#hostInfo-2]
 		result.obfs = hostInfo[#hostInfo-1]
-		result.password = base64Decode(hostInfo[#hostInfo])	
-		local params = {}
-		for _, v in pairs(split(dat[2], '&')) do
-			local s = v:find("=", 1, true)
-			if s and s > 1 then
-				params[v:sub(1, s - 1)] = v:sub(s + 1)
-			end
-		end
+		result.password = base64Decode(hostInfo[#hostInfo])
+		local params = parse_query(dat[2], "raw")
 		result.obfs_param = base64Decode(params.obfsparam)
 		result.protocol_param = base64Decode(params.protoparam)
 		-- local ssr_group = base64Decode(params.group)
@@ -948,25 +695,9 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 				info.security = (#id_info > 1 and id_info[1] ~= "") and id_info[1] or "auto"
 				info.id = id_info[#id_info]
 
-				local addr, port = sp[2], "443"
-				if api.is_ipv6addrport(addr) then
-					local a, p = addr:match("^%[(.+)%]:(%d+)$")
-					if a then addr, port = a, p end
-					addr = api.get_ipv6_only(addr)
-				else
-					local host_port = split(addr, ":")
-					addr = host_port[1]
-					if #host_port > 1 then port = host_port[#host_port] end
-				end
-				info.add, info.port = addr, port
+				info.add, info.port = parse_host_port(sp[2], "443")
 
-				local params = {}
-				for _, v in pairs(split(Info[2], '&')) do
-					local s = v:find("=", 1, true)
-					if s and s > 1 then
-						params[v:sub(1, s - 1)] = UrlDecode(v:sub(s + 1))
-					end
-				end
+				local params = parse_query(Info[2])
 				info.ps = params.remark or params.remarks
 				info.net = (params.obfs == "websocket") and "ws" or (params.obfs or "tcp")
 				info.path = params.path
@@ -1001,7 +732,7 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 
 		if not info.net then info.net = "tcp" end
 		info.net = string.lower(info.net)
-		if result.type == "sing-box" and info.net == "raw" then 
+		if result.type == "sing-box" and info.net == "raw" then
 			info.net = "tcp"
 		elseif result.type == "Xray" and info.net == "tcp" then
 			info.net = "raw"
@@ -1015,21 +746,6 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 		if info.net == 'ws' then
 			result.ws_host = info.host
 			result.ws_path = info.path
-			if result.type == "sing-box" and info.path then
-				local ws_path_dat = split(info.path, "?")
-				local ws_path = ws_path_dat[1]
-				local ws_path_params = {}
-				for _, v in pairs(split(ws_path_dat[2], '&')) do
-					local t = split(v, '=')
-					ws_path_params[t[1]] = t[2]
-				end
-				if ws_path_params.ed and tonumber(ws_path_params.ed) then
-					result.ws_path = ws_path
-					result.ws_enableEarlyData = "1"
-					result.ws_maxEarlyData = tonumber(ws_path_params.ed)
-					result.ws_earlyDataHeaderName = "Sec-WebSocket-Protocol"
-				end
-			end
 		end
 		if info.net == "http" then
 			if result.type == "Xray" then
@@ -1046,8 +762,10 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 				info.type = "none"
 			end
 			result.tcp_guise = info.type
-			result.tcp_guise_http_host = (info.host and info.host ~= "") and { info.host } or nil
-			result.tcp_guise_http_path = (info.path and info.path ~= "") and { info.path } or nil
+			if result.tcp_guise == "http" then
+				result.tcp_guise_http_host = parse_raw_http_list(info.host)
+				result.tcp_guise_http_path = parse_raw_http_list(info.path)
+			end
 		end
 		if info.net == 'kcp' or info.net == 'mkcp' then
 			info.net = "mkcp"
@@ -1124,23 +842,11 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 		--ss://2022-blake3-aes-256-gcm:YctPZ6U7xPPcU%2Bgp3u%2B0tx%2FtRizJN9K8y%2BuKlW2qjlI%3D@192.168.100.1:8888/?plugin=v2ray-plugin%3Bserver#Example3
 		--ss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTp0ZXN0@xxxxxx.com:443?type=ws&path=%2Ftestpath&host=xxxxxx.com&security=tls&fp=&alpn=h3%2Ch2%2Chttp%2F1.1&sni=xxxxxx.com#test-1%40ss
 
-		local idx_sp = content:find("#") or 0
-		local alias = ""
-		if idx_sp > 0 then
-			alias = content:sub(idx_sp + 1, -1)
-		end
-		result.remarks = UrlDecode(alias)
-		local info = content:sub(1, idx_sp - 1):gsub("/%?", "?")
-		local params = {}
-		if info:find("%?") then
-			local find_index = info:find("%?")
-			local query = split(info, "%?")
-			for _, v in pairs(split(query[2], '&')) do
-				local s = v:find("=", 1, true)
-				if s and s > 1 then
-					params[v:sub(1, s - 1)] = UrlDecode(v:sub(s + 1))
-				end
-			end
+		local url = api.parseURL("ss://" .. content, true)
+		result.remarks = UrlDecode(url.hash)
+		local info = url.payload
+		local params = parse_query(url.search, nil, true)
+		if url.search then
 			if params.plugin then
 				local plugin_info = params.plugin
 				local idx_pn = plugin_info:find(";")
@@ -1159,25 +865,14 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			if result.plugin and result.plugin == "simple-obfs" then
 				result.plugin = "obfs-local"
 			end
-			info = info:sub(1, find_index - 1)
+			info = info:gsub("/$", "")
 		end
 
-		local hostInfo = split(base64Decode(UrlDecode(info)), "@")
+		local hostInfo = split(base64Decode(UrlDecode(info:gsub("%+", "%%2B"))), "@")
 		if hostInfo and #hostInfo > 0 then
 			local host_port = hostInfo[#hostInfo]
-			-- [2001:4860:4860::8888]:443
-			-- 8.8.8.8:443
-			if host_port:find(":") then
-				local sp = split(host_port, ":")
-				result.port = sp[#sp]
-				if api.is_ipv6addrport(host_port) then
-					result.address = api.get_ipv6_only(host_port)
-				else
-					result.address = sp[1]
-				end
-			else
-				result.address = host_port
-			end
+			-- SIP002 requires an explicit port, so do not supply a default.
+			result.address, result.port = parse_host_port(host_port)
 
 			local userinfo = nil
 			if #hostInfo > 2 then
@@ -1195,20 +890,6 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 				password = userinfo:sub(userinfo:find(":") + 1, #userinfo)
 			else
 				password = hostInfo[1]  -- Some links use plaintext UUIDs as passwords.
-			end
-
-			-- Determine if the password is URL encoded
-			local function isURLEncodedPassword(pwd)
-				if not pwd:find("%%[0-9A-Fa-f][0-9A-Fa-f]") then
-					return false
-				end
-				local ok, decoded = pcall(UrlDecode, pwd)
-				return ok and UrlEncode(decoded) == pwd
-			end
-
-			local decoded = UrlDecode(password)
-			if isURLEncodedPassword(password) and decoded then
-				password = decoded
 			end
 
 			local _method = (method or "none"):lower()
@@ -1282,7 +963,7 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 
 			if params.type then
 				params.type = string.lower(params.type)
-				if result.type == "sing-box" and params.type == "raw" then 
+				if result.type == "sing-box" and params.type == "raw" then
 					params.type = "tcp"
 				elseif result.type == "Xray" and params.type == "tcp" then
 					params.type = "raw"
@@ -1297,21 +978,6 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 					if params.type == 'ws' then
 						result.ws_host = params.host
 						result.ws_path = params.path
-						if result.type == "sing-box" and params.path then
-							local ws_path_dat = split(params.path, "%?")
-							local ws_path = ws_path_dat[1]
-							local ws_path_params = {}
-							for _, v in pairs(split(ws_path_dat[2], '&')) do
-								local t = split(v, '=')
-								ws_path_params[t[1]] = t[2]
-							end
-							if ws_path_params.ed and tonumber(ws_path_params.ed) then
-								result.ws_path = ws_path
-								result.ws_enableEarlyData = "1"
-								result.ws_maxEarlyData = tonumber(ws_path_params.ed)
-								result.ws_earlyDataHeaderName = "Sec-WebSocket-Protocol"
-							end
-						end
 					end
 					if params.type == "http" then
 						if result.type == "sing-box" then
@@ -1327,8 +993,10 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 					end
 					if params.type == 'raw' or params.type == 'tcp' then
 						result.tcp_guise = params.headerType or "none"
-						result.tcp_guise_http_host = (params.host and params.host ~= "") and { params.host } or nil
-						result.tcp_guise_http_path = (params.path and params.path ~= "") and { params.path } or nil
+						if result.tcp_guise == "http" then
+							result.tcp_guise_http_host = parse_raw_http_list(params.host)
+							result.tcp_guise_http_path = parse_raw_http_list(params.path)
+						end
 					end
 					if params.type == 'kcp' or params.type == 'mkcp' then
 						result.transport = "mkcp"
@@ -1447,43 +1115,13 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			log(2, i18n.translatef("Skipping the %s node is due to incompatibility with the %s core program or incorrect node usage type settings.", "Trojan", "Trojan"))
 			return nil
 		end
-		
-		local alias = ""
-		if content:find("#") then
-			local idx_sp = content:find("#")
-			alias = content:sub(idx_sp + 1, -1)
-			content = content:sub(0, idx_sp - 1)
-		end
-		result.remarks = UrlDecode(alias)
-		if content:find("@") then
-			local Info = split(content, "@")
-			result.password = UrlDecode(Info[1])
-			local port = "443"
-			Info[2] = (Info[2] or ""):gsub("/%?", "?")
-			local query = split(Info[2], "%?")
-			local host_port = query[1]
-			local params = {}
-			for _, v in pairs(split(query[2], '&')) do
-				local s = v:find("=", 1, true)
-				if s and s > 1 then
-					params[v:sub(1, s - 1)] = UrlDecode(v:sub(s + 1))
-				end
-			end
-			-- [2001:4860:4860::8888]:443
-			-- 8.8.8.8:443
-			if host_port:find(":") then
-				local sp = split(host_port, ":")
-				port = sp[#sp]
-				if api.is_ipv6addrport(host_port) then
-					result.address = api.get_ipv6_only(host_port)
-				else
-					result.address = sp[1]
-				end
-			else
-				result.address = host_port
-			end
 
-			result.port = port
+		local url = parse_node_url(content, true)
+		result.remarks = UrlDecode(url.hash)
+		if url.userinfo then
+			result.password = UrlDecode(url.userinfo)
+			local params = parse_query(url.search, nil, true)
+			result.address, result.port = node_address(url, "443")
 
 			params.security = params.security or "tls"
 			if params.security == "tls" or params.security == "reality" then
@@ -1511,7 +1149,7 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 
 			if not params.type then params.type = "tcp" end
 			params.type = string.lower(params.type)
-			if result.type == "sing-box" and params.type == "raw" then 
+			if result.type == "sing-box" and params.type == "raw" then
 				params.type = "tcp"
 			elseif result.type == "Xray" and params.type == "tcp" then
 				params.type = "raw"
@@ -1525,21 +1163,6 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			if params.type == 'ws' then
 				result.ws_host = params.host
 				result.ws_path = params.path
-				if result.type == "sing-box" and params.path then
-					local ws_path_dat = split(params.path, "%?")
-					local ws_path = ws_path_dat[1]
-					local ws_path_params = {}
-					for _, v in pairs(split(ws_path_dat[2], '&')) do
-						local t = split(v, '=')
-						ws_path_params[t[1]] = t[2]
-					end
-					if ws_path_params.ed and tonumber(ws_path_params.ed) then
-						result.ws_path = ws_path
-						result.ws_enableEarlyData = "1"
-						result.ws_maxEarlyData = tonumber(ws_path_params.ed)
-						result.ws_earlyDataHeaderName = "Sec-WebSocket-Protocol"
-					end
-				end
 			end
 			if params.type == "http" then
 				if result.type == "sing-box" then
@@ -1555,8 +1178,10 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			end
 			if params.type == 'raw' or params.type == 'tcp' then
 				result.tcp_guise = params.headerType or "none"
-				result.tcp_guise_http_host = (params.host and params.host ~= "") and { params.host } or nil
-				result.tcp_guise_http_path = (params.path and params.path ~= "") and { params.path } or nil
+				if result.tcp_guise == "http" then
+					result.tcp_guise_http_host = parse_raw_http_list(params.host)
+					result.tcp_guise_http_path = parse_raw_http_list(params.path)
+				end
 			end
 			if params.type == 'kcp' or params.type == 'mkcp' then
 				result.transport = "mkcp"
@@ -1612,47 +1237,19 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			return nil
 		end
 		result.protocol = "vless"
-		local alias = ""
-		if content:find("#") then
-			local idx_sp = content:find("#")
-			alias = content:sub(idx_sp + 1, -1)
-			content = content:sub(0, idx_sp - 1)
-		end
-		result.remarks = UrlDecode(alias)
-		if content:find("@") then
-			local Info = split(content, "@")
-			result.uuid = UrlDecode(Info[1])
-			local port = "443"
-			Info[2] = (Info[2] or ""):gsub("/%?", "?")
-			local query = split(Info[2], "%?")
-			local host_port = query[1]
-			local params = {}
-			for _, v in pairs(split(query[2], '&')) do
-				local s = v:find("=", 1, true)
-				if s and s > 1 then
-					params[v:sub(1, s - 1)] = UrlDecode(v:sub(s + 1))
-				end
-			end
-			-- [2001:4860:4860::8888]:443
-			-- 8.8.8.8:443
-			if host_port:find(":") then
-				local sp = split(host_port, ":")
-				port = sp[#sp]
-				if api.is_ipv6addrport(host_port) then
-					result.address = api.get_ipv6_only(host_port)
-				else
-					result.address = sp[1]
-				end
-			else
-				result.address = host_port
-			end
+		local url = parse_node_url(content, true)
+		result.remarks = UrlDecode(url.hash)
+		if url.userinfo then
+			result.uuid = UrlDecode(url.userinfo)
+			local params = parse_query(url.search, nil, true)
+			result.address, result.port = node_address(url, "443")
 
 			if not params.type then params.type = "tcp" end
 			params.type = string.lower(params.type)
 			if ({ xhttp=true, kcp=true, mkcp=true })[params.type] and result.type ~= "Xray" and has_xray then
 				result.type = "Xray"
 			end
-			if result.type == "sing-box" and params.type == "raw" then 
+			if result.type == "sing-box" and params.type == "raw" then
 				params.type = "tcp"
 			elseif result.type == "Xray" and params.type == "tcp" then
 				params.type = "raw"
@@ -1666,21 +1263,6 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			if params.type == 'ws' then
 				result.ws_host = params.host
 				result.ws_path = params.path
-				if result.type == "sing-box" and params.path then
-					local ws_path_dat = split(params.path, "%?")
-					local ws_path = ws_path_dat[1]
-					local ws_path_params = {}
-					for _, v in pairs(split(ws_path_dat[2], '&')) do
-						local t = split(v, '=')
-						ws_path_params[t[1]] = t[2]
-					end
-					if ws_path_params.ed and tonumber(ws_path_params.ed) then
-						result.ws_path = ws_path
-						result.ws_enableEarlyData = "1"
-						result.ws_maxEarlyData = tonumber(ws_path_params.ed)
-						result.ws_earlyDataHeaderName = "Sec-WebSocket-Protocol"
-					end
-				end
 			end
 			if params.type == "http" then
 				if result.type == "sing-box" then
@@ -1696,8 +1278,10 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			end
 			if params.type == 'raw' or params.type == 'tcp' then
 				result.tcp_guise = params.headerType or "none"
-				result.tcp_guise_http_host = (params.host and params.host ~= "") and { params.host } or nil
-				result.tcp_guise_http_path = (params.path and params.path ~= "") and { params.path } or nil
+				if result.tcp_guise == "http" then
+					result.tcp_guise_http_host = parse_raw_http_list(params.host)
+					result.tcp_guise_http_path = parse_raw_http_list(params.path)
+				end
 			end
 			if params.type == 'kcp' or params.type == 'mkcp' then
 				result.transport = "mkcp"
@@ -1765,7 +1349,6 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 				result.tls_allowInsecure = (insecure == "1" or insecure == "0") and insecure or (sub_allowinsecure and "1" or "0")
 			end
 
-			result.port = port
 			result.tcp_fast_open = params.tfo
 			result.use_finalmask = (params.fm and params.fm ~= "") and "1" or nil
 			result.finalmask = (params.fm and params.fm ~= "") and api.base64Encode(params.fm) or nil
@@ -1784,35 +1367,13 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			return nil
 		end
 
-		local alias = ""
-		if content:find("#") then
-			local idx_sp = content:find("#")
-			alias = content:sub(idx_sp + 1, -1)
-			content = content:sub(0, idx_sp - 1)
-		end
-		result.remarks = UrlDecode(alias)
-		
-		local query = split(content:gsub("/%?", "?"), '%?')
-		local host_port = query[1]
-		local params = {}
-		for _, v in pairs(split(query[2], '&')) do
-			local s = v:find("=", 1, true)
-			if s and s > 1 then
-				params[v:sub(1, s - 1)] = v:sub(s + 1)
-			end
-		end
-		-- [2001:4860:4860::8888]:443
-		-- 8.8.8.8:443
-		if host_port:find(":") then
-			local sp = split(host_port, ":")
-			result.port = sp[#sp]
-			if api.is_ipv6addrport(host_port) then
-				result.address = api.get_ipv6_only(host_port)
-			else
-				result.address = sp[1]
-			end
+		local url = parse_node_url(content)
+		result.remarks = UrlDecode(url.hash)
+		local params = parse_query(url.search, "raw", true)
+		if url.userinfo then
+			result.address, result.port = parse_host_port(url.userinfo .. "@" .. url.host, "443")
 		else
-			result.address = host_port
+			result.address, result.port = node_address(url, "443")
 		end
 		result.hysteria_obfs = params.obfsParam
 		result.hysteria_auth_type = "string"
@@ -1827,41 +1388,13 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 		result.hysteria_hop = params.mport
 
 	elseif szType == 'hysteria2' or szType == 'hy2' then
-		local alias = ""
-		if content:find("#") then
-			local idx_sp = content:find("#")
-			alias = content:sub(idx_sp + 1, -1)
-			content = content:sub(0, idx_sp - 1)
+		local url = parse_node_url(content, true)
+		result.remarks = UrlDecode(url.hash)
+		if url.userinfo then
+			result.hysteria2_auth_password = UrlDecode(url.userinfo)
 		end
-		result.remarks = UrlDecode(alias)
-		local Info = content
-		if content:find("@") then
-			local contents = split(content, "@")
-			result.hysteria2_auth_password = UrlDecode(contents[1])
-			Info = (contents[2] or ""):gsub("/%?", "?")
-		end
-		local query = split(Info, "%?")
-		local host_port = query[1]
-		local params = {}
-		for _, v in pairs(split(query[2], '&')) do
-			local s = v:find("=", 1, true)
-			if s and s > 1 then
-				params[v:sub(1, s - 1):lower()] = UrlDecode(v:sub(s + 1))
-			end
-		end
-		-- [2001:4860:4860::8888]:443
-		-- 8.8.8.8:443
-		if host_port:find(":") then
-			local sp = split(host_port, ":")
-			result.port = sp[#sp]
-			if api.is_ipv6addrport(host_port) then
-				result.address = api.get_ipv6_only(host_port)
-			else
-				result.address = sp[1]
-			end
-		else
-			result.address = host_port
-		end
+		local params = parse_query(url.search, "lower", url.userinfo ~= nil)
+		result.address, result.port = node_address(url, "443")
 		result.tls_serverName = params.sni
 		result.tls_pinSHA256 = params.pcs or params.pinsha256
 		result.tls_CertByName = params.vcn
@@ -1898,19 +1431,12 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			return nil
 		end
 
-		local alias = ""
-		if content:find("#") then
-			local idx_sp = content:find("#")
-			alias = content:sub(idx_sp + 1, -1)
-			content = content:sub(0, idx_sp - 1)
-		end
-		result.remarks = UrlDecode(alias)
-		local Info = content
-		if content:find("@", 1, true) then
-			local contents = split(content, "@")
-			local auth = contents[1] or ""
+		local url = parse_node_url(content, true)
+		result.remarks = UrlDecode(url.hash)
+		if url.userinfo then
+			local auth = url.userinfo
 			local idx = auth:find(":", 1, true)
-			if not idx then -- Fix for some links will encode the ':' between the UUID and password.
+			if not idx then -- Some links encode the colon between the UUID and password.
 				auth = UrlDecode(auth)
 				idx = auth:find(":", 1, true)
 			end
@@ -1918,28 +1444,9 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 				result.uuid = UrlDecode(auth:sub(1, idx - 1))
 				result.password = UrlDecode(auth:sub(idx + 1))
 			end
-			Info = (contents[2] or ""):gsub("/%?", "?")
 		end
-		local query = split(Info, "%?")
-		local host_port = query[1]
-		local params = {}
-		for _, v in pairs(split(query[2], '&')) do
-			local s = v:find("=", 1, true)
-			if s and s > 1 then
-				params[v:sub(1, s - 1):lower()] = UrlDecode(v:sub(s + 1))
-			end
-		end
-		if host_port:find(":") then
-			local sp = split(host_port, ":")
-			result.port = sp[#sp]
-			if api.is_ipv6addrport(host_port) then
-				result.address = api.get_ipv6_only(host_port)
-			else
-				result.address = sp[1]
-			end
-		else
-			result.address = host_port
-		end
+		local params = parse_query(url.search, "lower", url.userinfo ~= nil)
+		result.address, result.port = node_address(url, "443")
 		result.tls_serverName = params.sni
 		result.tls_disable_sni = params.disable_sni
 		result.tls_pinSHA256 = params.pcs or params.pinsha256
@@ -1957,40 +1464,12 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			return nil
 		end
 
-		local alias = ""
-		if content:find("#") then
-			local idx_sp = content:find("#")
-			alias = content:sub(idx_sp + 1, -1)
-			content = content:sub(0, idx_sp - 1)
-		end
-		result.remarks = UrlDecode(alias)
-		if content:find("@") then
-			local Info = split(content, "@")
-			result.password = UrlDecode(Info[1])
-			local port = "443"
-			Info[2] = (Info[2] or ""):gsub("/%?", "?")
-			local query = split(Info[2], "%?")
-			local host_port = query[1]
-			local params = {}
-			for _, v in pairs(split(query[2], '&')) do
-				local s = v:find("=", 1, true)
-				if s and s > 1 then
-					params[v:sub(1, s - 1):lower()] = UrlDecode(v:sub(s + 1))
-				end
-			end
-			-- [2001:4860:4860::8888]:443
-			-- 8.8.8.8:443
-			if host_port:find(":") then
-				local sp = split(host_port, ":")
-				port = sp[#sp]
-				if api.is_ipv6addrport(host_port) then
-					result.address = api.get_ipv6_only(host_port)
-				else
-					result.address = sp[1]
-				end
-			else
-				result.address = host_port
-			end
+		local url = parse_node_url(content, true)
+		result.remarks = UrlDecode(url.hash)
+		if url.userinfo then
+			result.password = UrlDecode(url.userinfo)
+			local params = parse_query(url.search, "lower", true)
+			result.address, result.port = node_address(url, "443")
 			result.tls = "0"
 			if not params.security or params.security == "" then
 				params.security = "tls"
@@ -2014,7 +1493,6 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 					result.ech_config = params.ech
 				end
 			end
-			result.port = port
 			local insecure = params.allowinsecure or params.insecure
 			result.tls_allowInsecure = (insecure == "1" or insecure == "0") and insecure or (sub_allowinsecure and "1" or "0")
 		end
@@ -2027,48 +1505,22 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			return nil
 		end
 
-		local alias = ""
-		if content:find("#") then
-			local idx_sp = content:find("#")
-			alias = content:sub(idx_sp + 1, -1)
-			content = content:sub(0, idx_sp - 1)
-		end
-		result.remarks = UrlDecode(alias)
-		local Info = content
-		if content:find("@", 1, true) then
-			local contents = split(content, "@")
-			local auth = contents[1] or ""
+		local url = parse_node_url(content, true)
+		result.remarks = UrlDecode(url.hash)
+		if url.userinfo then
+			local auth = url.userinfo
 			local idx = auth:find(":", 1, true)
-			if not idx then -- Fixed some links that encode the colon between username and password.
-				auth = UrlDecode(auth)
-				idx = auth:find(":", 1, true)
-			end
+			-- Split on the literal colon before decoding; without a separator, the entire userinfo is the password.
 			if idx then
 				result.username = UrlDecode(auth:sub(1, idx - 1))
 				result.password = UrlDecode(auth:sub(idx + 1))
-			end
-			Info = (contents[2] or ""):gsub("/%?", "?")
-		end
-		local query = split(Info, "%?")
-		local host_port = query[1]
-		local params = {}
-		for _, v in pairs(split(query[2], '&')) do
-			local s = v:find("=", 1, true)
-			if s and s > 1 then
-				params[v:sub(1, s - 1)] = UrlDecode(v:sub(s + 1))
-			end
-		end
-		if host_port:find(":") then
-			local sp = split(host_port, ":")
-			result.port = sp[#sp]
-			if api.is_ipv6addrport(host_port) then
-				result.address = api.get_ipv6_only(host_port)
 			else
-				result.address = sp[1]
+				result.username = ""
+				result.password = UrlDecode(auth)
 			end
-		else
-			result.address = host_port
 		end
+		local params = parse_query(url.search, nil, url.userinfo ~= nil)
+		result.address, result.port = node_address(url, "443")
 		result.tls_serverName = params.sni
 		result.uot = params.uot
 		result.naive_insecure_concurrency = params["insecure-concurrency"] or "0"
@@ -2089,43 +1541,13 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			return nil
 		end
 
-		local alias = ""
-		if content:find("#") then
-			local idx_sp = content:find("#")
-			alias = content:sub(idx_sp + 1, -1)
-			content = content:sub(0, idx_sp - 1)
+		local url = parse_node_url(content, true)
+		result.remarks = UrlDecode(url.hash)
+		if url.userinfo then
+			result.snell_psk = UrlDecode(url.userinfo)
 		end
-		result.remarks = UrlDecode(alias)
-		local Info = content
-		if content:find("@") then
-			local info = split(content, "@")
-			result.snell_psk = UrlDecode(info[1])
-			Info = info[2]
-		end
-		Info = (Info or ""):gsub("/%?", "?")
-		local query = split(Info, "%?")
-		local host_port = query[1]
-		local params = {}
-		for _, v in pairs(split(query[2], '&')) do
-			local s = v:find("=", 1, true)
-			if s and s > 1 then
-				params[UrlDecode(v:sub(1, s - 1)):lower()] = UrlDecode(v:sub(s + 1))
-			end
-		end
-		-- [2001:4860:4860::8888]:443
-		-- 8.8.8.8:443
-		result.port = "443"
-		if host_port:find(":") then
-			local sp = split(host_port, ":")
-			result.port = sp[#sp]
-			if api.is_ipv6addrport(host_port) then
-				result.address = api.get_ipv6_only(host_port)
-			else
-				result.address = sp[1]
-			end
-		else
-			result.address = host_port
-		end
+		local params = parse_query(url.search, "decode", true)
+		result.address, result.port = node_address(url, "443")
 		result.snell_psk = params.psk or result.snell_psk
 		result.password = params.userkey
 		result.snell_version = params.version or "4"
@@ -2136,6 +1558,153 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			result.snell_mode = params.mode or "default"
 		end
 		result.snell_reuse = (params.reuse == "1") and "1" or "0"
+	elseif szType == "wireguard" then
+		-- wireguard://<client_private_key>@<server>:<port>?publicKey=<server_public_key>&address=<client_address>&mtu=1420&persistent-keepalive=25#node_name
+		if sub_other_type == "sing-box" and has_singbox then
+			result.type = "sing-box"
+		elseif sub_other_type == "xray" and has_xray then
+			result.type = "Xray"
+		else
+			log(2, i18n.translatef("Skipping the %s node is due to incompatibility with the %s core program or incorrect node usage type settings.", "WireGuard", "Xray / sing-box"))
+			return nil
+		end
+		result.protocol = "wireguard"
+
+		local url = parse_node_url(content, true)
+		result.remarks = UrlDecode(url.hash)
+		if not url.userinfo then return nil end
+		result.wireguard_secret_key = UrlDecode(url.userinfo:gsub("%+", "%%2B"))
+		local params = parse_query(url.search, "plus")
+		result.address, result.port = node_address(url, "51820")
+		result.wireguard_public_key = params.publickey
+		result.wireguard_preSharedKey = params.presharedkey
+		result.wireguard_local_address = {}
+		for value in ((params.address or params.ip or "") .. "," .. (params.ipv6 or "")):gmatch("[^,%s]+") do
+			result.wireguard_local_address[#result.wireguard_local_address + 1] = value
+		end
+		result.wireguard_reserved = params.reserved
+		result.wireguard_mtu = params.mtu or "1420"
+		result.wireguard_keepAlive = params["persistent-keepalive"] or params.keepalive or "0"
+		result.use_finalmask = (params.fm and params.fm ~= "") and "1" or nil
+		result.finalmask = (params.fm and params.fm ~= "") and api.base64Encode(params.fm) or nil
+	elseif szType == "socks" or szType == "socks5" or szType == "socks5h" or szType == "http" or szType == "https" then
+		if sub_other_type == "sing-box" and has_singbox then
+			result.type = "sing-box"
+		elseif sub_other_type == "xray" and has_xray then
+			result.type = "Xray"
+		else
+			log(2, i18n.translatef("Skipping the %s node is due to incompatibility with the %s core program or incorrect node usage type settings.", szType, "Xray / sing-box"))
+			return nil
+		end
+		result.protocol = (szType == "http" or szType == "https") and "http" or "socks"
+
+		local url = api.parseURL(szType .. "://" .. content, true)
+		result.remarks = UrlDecode(url.hash)
+		local Info = url.payload
+		local base64_auth = false
+		if result.protocol == "socks" and not Info:find("@", 1, true) and not Info:find(":", 1, true) then
+			Info = base64Decode(UrlDecode(Info:gsub("%+", "%%2B")))
+			base64_auth = true
+		end
+		local auth, host_port = Info:match("^(.*)@(.*)$")
+		host_port = host_port or Info
+		auth = auth or ""
+		if result.protocol == "socks" and not auth:find(":", 1, true) then
+			auth = base64Decode(UrlDecode(auth:gsub("%+", "%%2B")))
+			base64_auth = true
+		end
+		local idx = auth:find(":", 1, true)
+		result.username = idx and auth:sub(1, idx - 1) or auth
+		result.password = idx and auth:sub(idx + 1) or ""
+		if not base64_auth then
+			result.username = UrlDecode(result.username:gsub("%+", "%%2B"))
+			result.password = UrlDecode(result.password:gsub("%+", "%%2B"))
+		end
+		local params = parse_query(url.search, "plus")
+		local port = result.protocol == "socks" and "1080" or (szType == "https" and "443" or "80")
+		result.address, result.port = parse_host_port(host_port, port)
+		result.transport = result.type == "Xray" and "raw" or "tcp"
+		result.uot = params.uot
+		result.tcp_fast_open = params.tfo
+		result.tls = szType == "https" and "1" or "0"
+		if result.tls == "1" then
+			result.tls_serverName = params.sni
+			result.alpn = params.alpn
+			local insecure = params.allowinsecure or params.insecure or params.allow_insecure
+			result.tls_allowInsecure = (insecure == "1" or insecure == "0") and insecure or (sub_allowinsecure and "1" or "0")
+			result.tls_pinSHA256 = params.pcs
+			result.tls_CertByName = params.vcn
+			if params.fp and params.fp ~= "" then
+				result.utls = "1"
+				result.fingerprint = params.fp
+			end
+			if params.ech and params.ech ~= "" then
+				result.ech = "1"
+				result.ech_config = params.ech
+			end
+		end
+	elseif szType == "masque" then
+		-- masque://<private_key>@<server>:<port>?publickey=<public_key>&address=<addresses>&alpn=h3&sni=<SNI>#name
+		local url = api.parseURL("masque://" .. content, true)
+		result.remarks = UrlDecode(url.hash)
+		local auth, host_port = url.payload:match("^(.-)@(.*)$")
+		host_port = host_port or url.payload
+		auth = auth or ""
+		local params = parse_query(url.search, "plus")
+		local public_key = params.publickey or params['public-key'] or params.public_key
+		local warp = public_key and public_key ~= ""
+		local alpn = params.alpn or params.vhttp or params.network or "h3"
+		local use_xray = warp or alpn == "h2" or (params.fm and params.fm ~= "") or (params.xmux and params.xmux ~= "")
+		if (use_xray or sub_other_type == "xray") and has_xray then
+			result.type = "Xray"
+		elseif not use_xray and sub_other_type == "sing-box" and has_singbox then
+			result.type = "sing-box"
+		else
+			log(2, i18n.translatef("Skipping the %s node is due to incompatibility with the %s core program or incorrect node usage type settings.", szType, "Xray / sing-box"))
+			return nil
+		end
+		result.protocol = "masque"
+		result.address, result.port = parse_host_port(host_port, "443")
+		local idx = auth:find(":", 1, true)
+		result.username = not warp and UrlDecode((idx and auth:sub(1, idx - 1) or auth):gsub("%+", "%%2B")) or nil
+		result.password = not warp and idx and UrlDecode(auth:sub(idx + 1):gsub("%+", "%%2B")) or nil
+		result.masque_path = params.path
+		if result.type == "Xray" then
+			result.masque_xmux_connections = params.xmux
+		end
+		result.tls_serverName = params.sni
+		result.tls_pinSHA256 = params.pcs
+		if params.ech and params.ech ~= "" then
+			result.ech = "1"
+			result.ech_config = params.ech
+		end
+		local headers = params.headers and jsonParse(params.headers) or {}
+		local lines = {}
+		for key, value in pairs(headers) do
+			if key:lower() == "user-agent" then result.user_agent = value
+			else lines[#lines + 1] = key .. ": " .. value end
+		end
+		result.masque_headers = table.concat(lines, "\\n")
+		if result.type == "Xray" then
+			result.masque_warp = warp and "1" or "0"
+			if warp then
+				local private_key = params.privatekey or params['private-key'] or params.private_key or UrlDecode(auth:gsub("%+", "%%2B"))
+				result.masque_warp_private_key = private_key:gsub("\r\n?", "\n"):gsub("\n", "\\n")
+				result.masque_warp_public_key = public_key:gsub("\r\n?", "\n"):gsub("\n", "\\n")
+				result.masque_warp_address = {}
+				for value in ((params.address or params.ip or "") .. "," .. (params.ipv6 or "")):gmatch("[^,%s]+") do
+					result.masque_warp_address[#result.masque_warp_address + 1] = value
+				end
+			end
+			result.alpn = alpn
+			result.tls_CertByName = params.vcn
+			result.use_finalmask = (params.fm and params.fm ~= "") and "1" or nil
+			result.finalmask = (params.fm and params.fm ~= "") and api.base64Encode(params.fm) or nil
+		else
+			local insecure = params.allowinsecure or params.insecure
+			result.tls_allowInsecure = (insecure == "1" or insecure == "0") and insecure or (sub_allowinsecure and "1" or "0")
+			result.tls_disable_sni = params.disable_sni
+		end
 	else
 		log(2, i18n.translatef("%s type node subscriptions are not currently supported, skip this node.", szType))
 		return nil
@@ -2153,7 +1722,8 @@ end
 local function curl(url, file, ua, mode, hwid, custom_hwid)
 	if not url or url == "" then return 22, 404 end
 	local curl_args = {
-		"-fskL", "-w %{http_code}", "--retry 3", "--connect-timeout 3", "-H 'Accept: */*'", "-H 'Accept-Encoding: identity'"
+		"-fskL", "--retry 3", "--connect-timeout 3", "-H 'Accept: */*'", "-H 'Accept-Encoding: identity'",
+		"--dump-header -", "-w '\\n%{http_code}'"
 	}
 	if ua and ua ~= "" and ua ~= "curl" then
 		ua = (ua == "passwall2") and ("passwall2/" .. (api.get_version():match("^([^-]+)") or "")) or ua
@@ -2175,7 +1745,15 @@ local function curl(url, file, ua, mode, hwid, custom_hwid)
 	end
 	luci.sys.call('rm -f "%s"' % cookie_file)
 
-	return return_code, tonumber(result)
+	local http_code, headers = 0, ""
+	if result and result ~= "" then
+		local body, code = result:match("^(.-)%s*([0-9]+)$")
+		if code then
+			http_code = tonumber(code) or 0
+			headers = body:gsub("\r", "")
+		end
+	end
+	return return_code, http_code, headers
 end
 
 function get_headers(custom_hwid)
@@ -2286,6 +1864,56 @@ local function truncate_nodes(group)
 	uci_save(true)
 end
 
+local function match_priority(old, node)
+	if old.group ~= node.group then return end
+	local same_remarks = old.remarks and old.remarks == node.remarks
+	if old.address and old.address == node.address then
+		if old.port and node.port and tostring(old.port) == tostring(node.port) then
+			if old.type and old.type == node.type then
+				-- First priority: type + remarks + address + port + group
+				if same_remarks then return 1 end
+				-- Second priority: type + address + port + group
+				return 2
+			end
+			-- Third priority: address + port + group
+			return 3
+		end
+		-- Fourth priority: address + group
+		return 4
+	end
+	-- Fifth priority: remarks + group
+	if same_remarks then return 5 end
+end
+
+-- Field weights for breaking ties by identity, routing and protocol.
+-- Scores add up. Each key field must outweigh all secondary fields combined.
+local match_fields = {
+	-- User and authentication details
+	uuid = 3, username = 3, password = 3, hysteria_auth_password = 3, hysteria2_auth_password = 3,
+	snell_psk = 3, wireguard_public_key = 3, reality_publicKey = 3, masque_warp_public_key = 3,
+	-- Paths and service names
+	ws_path = 3, http_path = 3, xhttp_path = 3, httpupgrade_path = 3,
+	tcp_guise_http_path = 3, grpc_serviceName = 3, masque_path = 3,
+	-- Request hosts and SNI
+	ws_host = 3, http_host = 3, xhttp_host = 3, httpupgrade_host = 3,
+	tcp_guise_http_host = 3, tls_serverName = 3,
+	-- Protocol and transport (secondary)
+	protocol = 1, transport = 1
+}
+
+local function match_score(old, node)
+	local score = 0
+	for key, weight in pairs(match_fields) do
+		local a, b = old[key], node[key]
+		-- Compare UCI lists by value.
+		if type(a) == "table" and type(b) == "table" then
+			a, b = table.concat(a, "\0"), table.concat(b, "\0")
+		end
+		if a and a ~= "" and a == b then score = score + weight end
+	end
+	return score
+end
+
 local function select_node(nodes, config, parentConfig)
 	local log_level = 1
 	if parentConfig then
@@ -2293,6 +1921,20 @@ local function select_node(nodes, config, parentConfig)
 	end
 	if config.currentNode then
 		local server
+		if parentConfig and not parentConfig.usedNodes then parentConfig.usedNodes = {} end
+		local usedNodes = parentConfig and parentConfig.usedNodes or config.usedNodes
+		local current_id = config.currentNode[".name"] or config.currentNode.Socks
+		-- Exclude candidates already used to replace other old nodes in this list.
+		if usedNodes then
+			local available_nodes = {}
+			for _, node in pairs(nodes) do
+				local used_by = usedNodes[node[".name"]]
+				if not used_by or used_by == current_id then
+					available_nodes[#available_nodes + 1] = node
+				end
+			end
+			nodes = available_nodes
+		end
 		-- Load balancing, keeping the original ID of the Socks [port] node in urltest.
 		if config.currentNode["Socks"] then
 			server = config.currentNode.Socks
@@ -2309,87 +1951,47 @@ local function select_node(nodes, config, parentConfig)
 				end
 			end
 		end
-		-- First priority: Type + Notes + IP + Port + Group
-		if not server then
-			for index, node in pairs(nodes) do
-				if config.currentNode.type and config.currentNode.remarks and config.currentNode.address and config.currentNode.port then
-					if node.type and node.remarks and node.address and node.port then
-						if node.type == config.currentNode.type and node.remarks == config.currentNode.remarks and (node.address .. ':' .. node.port == config.currentNode.address .. ':' .. config.currentNode.port) and node.group == config.currentNode.group then
-							if config.log == nil or config.log == true then
-								log(log_level, i18n.translatef("Update [%s]", config.remarks) .. " " .. i18n.translatef("First Matching node:") .. " " .. node.remarks)
-							end
-							server = node[".name"]
-							break
-						end
-					end
+		if not server and config.currentNode.protocol == "_custom" then
+			for _, node in ipairs(nodes) do
+				if node.type == config.currentNode.type and node.protocol == "_custom" and
+					node.group == config.currentNode.group and node.remarks == config.currentNode.remarks then
+					server = node[".name"]
+					break
 				end
 			end
 		end
-		-- Second priority: Type + IP + Port + Group
+		-- Lower priority numbers win. Score only ties and keep the first node on equal scores.
 		if not server then
-			for index, node in pairs(nodes) do
-				if config.currentNode.type and config.currentNode.address and config.currentNode.port then
-					if node.type and node.address and node.port then
-						if node.type == config.currentNode.type and (node.address .. ':' .. node.port == config.currentNode.address .. ':' .. config.currentNode.port) and node.group == config.currentNode.group then
-							if config.log == nil or config.log == true then
-								log(log_level, i18n.translatef("Update [%s]", config.remarks) .. " " .. i18n.translatef("Second Matching node:") .. " " .. node.remarks)
-							end
-							server = node[".name"]
-							break
-						end
+			local old = config.currentNode
+			local best, priority, score
+			for _, node in ipairs(nodes) do
+				local level = match_priority(old, node)
+				if level and (not priority or level < priority) then
+					best, priority, score = node, level, nil
+				elseif level and level == priority then
+					score = score or match_score(old, best)
+					local candidate_score = match_score(old, node)
+					if candidate_score > score then
+						best, score = node, candidate_score
 					end
 				end
 			end
+			if best then
+				if config.log == nil or config.log == true then
+					log(log_level, i18n.translatef("Update [%s]", config.remarks) .. " " .. i18n.translatef("Matching node (priority %d):", priority) .. " " .. best.remarks)
+				end
+				server = best[".name"]
+			end
 		end
-		-- Third priority: IP + Port + Group
-		if not server then
-			for index, node in pairs(nodes) do
-				if config.currentNode.address and config.currentNode.port then
-					if node.address and node.port then
-						if node.address .. ':' .. node.port == config.currentNode.address .. ':' .. config.currentNode.port and node.group == config.currentNode.group then
-							if config.log == nil or config.log == true then
-								log(log_level, i18n.translatef("Update [%s]", config.remarks) .. " " .. i18n.translatef("Third Matching node:") .. " " .. node.remarks)
-							end
-							server = node[".name"]
-							break
-						end
-					end
+		if not server and config.currentNode.protocol == "_custom" then
+			for _, node in ipairs(nodes) do
+				if node.type == config.currentNode.type and node.protocol == "_custom" and node.group == config.currentNode.group then
+					server = node[".name"]
+					break
 				end
 			end
 		end
-		-- Fourth priority: IP + Group
-		if not server then
-			for index, node in pairs(nodes) do
-				if config.currentNode.address then
-					if node.address then
-						if node.address == config.currentNode.address and node.group == config.currentNode.group then
-							if config.log == nil or config.log == true then
-								log(log_level, i18n.translatef("Update [%s]", config.remarks) .. " " .. i18n.translatef("Fourth Matching node:") .. " " .. node.remarks)
-							end
-							server = node[".name"]
-							break
-						end
-					end
-				end
-			end
-		end
-		-- Fifth priority: remarks + Group
-		if not server then
-			for index, node in pairs(nodes) do
-				if config.currentNode.remarks then
-					if node.remarks then
-						if node.remarks == config.currentNode.remarks and node.group == config.currentNode.group then
-							if config.log == nil or config.log == true then
-								log(log_level, i18n.translatef("Update [%s]", config.remarks) .. " " .. i18n.translatef("Fifth Matching node:") .. " " .. node.remarks)
-							end
-							server = node[".name"]
-							break
-						end
-					end
-				end
-			end
-		end
-		if not parentConfig then
+		if not parentConfig and not usedNodes then
 			-- If that doesn't work, just find one.
 			if not server then
 				if #nodes_table > 0 then
@@ -2401,11 +2003,15 @@ local function select_node(nodes, config, parentConfig)
 			end
 		end
 		if server then
+			if usedNodes then usedNodes[server] = current_id end
 			if parentConfig then
 				config.set(parentConfig, server)
 			else
 				config.set(config, server)
 			end
+		elseif usedNodes and config.delete then
+			-- Delete stale HAProxy references when no matching candidates remain.
+			config.delete(config)
 		end
 	else
 		if not parentConfig then
@@ -2481,53 +2087,68 @@ local function update_node(manual)
 			chain_node_type = (outbound_iface_group ~= "") and "iface" or chain_node_type
 		end
 		for _, vv in ipairs(list) do
-			local cfgid = uci:section(c_config, "nodes", api.gen_random_char())
-			for kkk, vvv in pairs(vv) do
-				if type(vvv) == "table" and next(vvv) ~= nil then
-					uci_set(cfgid, kkk, vvv)
-				else
-					if kkk ~= "group" or vvv ~= "default" then
-						uci_set(cfgid, kkk, vvv)
-					end
-					-- Sing-Box Node Domain resolver
-					if kkk == "type" and (vvv == "Xray" or vvv == "sing-box") then
-						if domain_resolver then
-							uci_set(cfgid, "domain_resolver", domain_resolver)
-							if domain_resolver_dns then
-								uci_set(cfgid, "domain_resolver_dns", domain_resolver_dns)
-							elseif domain_resolver_dns_https then
-								uci_set(cfgid, "domain_resolver_dns_https", domain_resolver_dns_https)
-							end
-						end
-						if domain_strategy then
-							if vvv == "sing-box" then
-								domain_strategy = (domain_strategy == "UseIPv4" and "ipv4_only") or (domain_strategy == "UseIPv6" and "ipv6_only") or domain_strategy
-							end
-							uci_set(cfgid, "domain_strategy", domain_strategy)
-						end
-					end
-					-- Subscription Group Chain Agent
-					if chain_node_type ~= "" and kkk == "type" and (vvv == "Xray" or vvv == "sing-box") then
-						if preproxy_node_group ~="" then
-							uci_set(cfgid, "chain_proxy", "1")
-							uci_set(cfgid, "preproxy_node", preproxy_node_group)
-						elseif to_node_group ~= "" then
-							uci_set(cfgid, "chain_proxy", "2")
-							uci_set(cfgid, "to_node", to_node_group)
-						elseif outbound_iface_group ~= "" then
-							uci_set(cfgid, "chain_proxy", "3")
-							uci_set(cfgid, "outbound_iface", outbound_iface_group)
-						end
-					end		
+			-- Copy node fields before applying subscription DNS, domain strategy and chain proxy settings.
+			-- Omit the default group; normalize numbers, empty values and lists after all overrides.
+			local values = {}
+			for key, value in pairs(vv) do
+				if key ~= "group" or value ~= "default" then
+					values[key] = value
 				end
 			end
+			local node_type = vv.type
+			if (node_type == "Xray" or node_type == "sing-box") and vv.protocol ~= "_custom" then
+				-- Node domain resolution for sing-box and Xray.
+				if domain_resolver and domain_resolver ~= "" and domain_resolver ~= "disable" then
+					values.domain_resolver = domain_resolver
+					if domain_resolver == "https" and domain_resolver_dns_https then
+						values.domain_resolver_dns_https = domain_resolver_dns_https
+					elseif (domain_resolver == "udp" or domain_resolver == "tcp") and domain_resolver_dns then
+						values.domain_resolver_dns = domain_resolver_dns
+					end
+				end
+				if domain_strategy then
+					local ds = domain_strategy
+					if node_type == "sing-box" then
+						local map = { UseIPv4 = "ipv4_only", UseIPv6 = "ipv6_only" }
+						ds = map[ds] or ""
+					end
+					values.domain_strategy = ds
+				end
+				-- Subscription group chain proxy.
+				if chain_node_type ~= "" then
+					if preproxy_node_group ~="" then
+						values.chain_proxy = "1"
+						values.preproxy_node = preproxy_node_group
+					elseif to_node_group ~= "" then
+						values.chain_proxy = "2"
+						values.to_node = to_node_group
+					elseif outbound_iface_group ~= "" then
+						values.chain_proxy = "3"
+						values.outbound_iface = outbound_iface_group
+					end
+				end
+			end
+			-- Match uci_set: stringify numbers, omit empty strings and lists, and preserve nonempty lists.
+			-- Filter after overrides so empty subscription settings can clear matching node fields.
+			for key, value in pairs(values) do
+				if type(value) == "number" then value = value .. "" end
+				values[key] = #value > 0 and value or nil
+			end
+			-- Create each node with one values table; both ubus and native UCI support this interface.
+			uci:section(c_config, "nodes", api.gen_random_char(), values)
 		end
 	end
 	if next(CONFIG) then
 		local nodes = {}
+		nodes_table = {}
 		uci_foreach("nodes", function(node)
 			nodes[#nodes + 1] = node
 		end)
+		for _, node in ipairs(api.get_valid_nodes()) do
+			if node.node_type == "normal" then
+				nodes_table[#nodes_table + 1] = node
+			end
+		end
 
 		for _, config in pairs(CONFIG) do
 			if config.currentNodes and #config.currentNodes > 0 then
@@ -2550,6 +2171,38 @@ local function update_node(manual)
 	return true
 end
 
+local function parse_xray_json(raw)
+	if #raw > 2097152 then return nil end
+	local path = api.trim(luci.sys.exec("mktemp /tmp/passwall2-xray-json.XXXXXX") or "")
+	-- Hardened against mktemp returning an error string, matching util_xray.lua.
+	if not path:match("^/tmp/passwall2%-xray%-json%.[%w]+$") then return nil end
+	local nodes
+	local written = fs.writefile(path, raw)
+	if written == true or written == #raw then
+		local assets = uci_get("@global_rules[0]", "v2ray_location_asset") or "/usr/share/v2ray/"
+		local core = api.get_app_path("xray")
+		local rc, output = api.exec_call("ucode /usr/share/passwall2/xray_json.uc parse " .. luci.util.shellquote(path) .. " " .. luci.util.shellquote(assets) .. " " .. luci.util.shellquote(core) .. " 2>/dev/null")
+		if rc == 0 then nodes = jsonParse(output) end
+	end
+	fs.unlink(path)
+	return nodes
+end
+
+-- A complete Xray client profile (or an array of them) must bypass the Clash/YAML
+-- converter, because JSON is also valid YAML and would otherwise be discarded.
+local function is_xray_json_document(raw)
+	if not raw or not raw:match("^%s*[%[{]") then return false end
+	local ok, document = pcall(jsonParse, raw)
+	if not ok or type(document) ~= "table" then return false end
+	if document.outbounds then return true end
+	return type(document[1]) == "table" and document[1].outbounds ~= nil
+end
+
+local function prepare_subscription(raw, group, auto_dns)
+	if is_xray_json_document(raw) then return raw end
+	return parseClashNode(raw, group, auto_dns)
+end
+
 local function parse_link(raw, add_mode, group, sub_cfg)
 	if raw and #raw > 0 then
 		local cfgid
@@ -2557,10 +2210,21 @@ local function parse_link(raw, add_mode, group, sub_cfg)
 			cfgid = sub_cfg[".name"]
 		end
 		local keyword_filter = add_mode == "2" and prepare_keyword_filter(sub_cfg)
-		local nodes, szType, clashTable
+		local nodes, szType
 		local node_list = {}
-		-- ssd appear to be in this format, starting with ssd://.
-		if raw:find('ssd://') then
+		if raw:match("^%s*[%[{]") then
+			nodes = has_xray and parse_xray_json(raw) or nil
+			if type(nodes) ~= "table" or #nodes == 0 then
+				log(2, i18n.translatef("Unable to import Xray JSON subscription [%s]. Existing nodes are retained.", group))
+				return {}
+			end
+			szType = "xray-json"
+			for _, node in ipairs(nodes) do
+				node.add_mode = add_mode
+				node.group = group
+			end
+		elseif raw:find('ssd://') then
+			-- ssd appear to be in this format, starting with ssd://.
 			szType = 'ssd'
 			local nEnd = select(2, raw:find('ssd://'))
 			nodes = base64Decode(raw:sub(nEnd + 1, #raw))
@@ -2578,46 +2242,36 @@ local function parse_link(raw, add_mode, group, sub_cfg)
 			end
 			nodes = servers
 		else
-			-- Try parseYAML, if success, is clash.
-			local yamlTable = lyaml.load(raw)
-			if yamlTable and type(yamlTable) == "table" then
-				-- clash
-				szType = "clash"
-				clashTable = yamlTable
+			-- Formats other than SSD are handled by the existing URI parser.
+			if add_mode == "1" then
+				nodes = split(raw, "\n")
 			else
-				-- Formats other than ssd
-				if add_mode == "1" then
-					nodes = split(raw, "\n")
-				else
-					nodes = split(base64Decode(raw):gsub("\r\n", "\n"), "\n")
-				end
+				nodes = split(base64Decode(raw):gsub("\r\n", "\n"), "\n")
 			end
 		end
 
-		function nodeFilter(node)
+		local function nodeFilter(node)
 			if node then
 				if node.error_msg then
 					log(2, i18n.translatef("Discard node: %s, Reason:", node.remarks) .. " " .. node.error_msg)
 				elseif not node.type then
 					log(2, i18n.translatef("Discard node: %s, Reason:", node.remarks) .. " " .. i18n.translatef("No usable binary was found."))
-				elseif (add_mode == "2" and is_filter_keyword(keyword_filter, node.remarks)) or not node.address or node.remarks == "NULL" or node.address == "127.0.0.1" or
-						(not datatypes.hostname(node.address) and not (api.is_ip(node.address))) then
+				elseif (add_mode == "2" and is_filter_keyword(keyword_filter, node.remarks)) or node.remarks == "NULL" or
+						(node.protocol ~= "_custom" and (not node.address or node.address == "127.0.0.1" or
+						(not datatypes.hostname(node.address) and not (api.is_ip(node.address))))) then
 					log(2, i18n.translatef("Discard filter nodes: %s type node %s", node.type, node.remarks))
 				else
 					tinsert(node_list, node)
 				end
-				if add_mode == "2" then
+				if add_mode == "2" and not subscribe_info_from_headers[cfgid] then
 					get_subscribe_info(cfgid, node.remarks)
 				end
 			end
 		end
 
-		if szType == "clash" and clashTable then
+		if szType == "xray-json" then
+			for _, node in ipairs(nodes) do nodeFilter(node) end
 			nodes = {}
-			local clashNodes = processClashData(clashTable, add_mode, group, sub_cfg)
-			for _, v in ipairs(clashNodes) do
-				nodeFilter(v)
-			end
 		end
 
 		for _, v in ipairs(nodes) do
@@ -2687,6 +2341,7 @@ local execute = function()
 			local cfgid = value[".name"]
 			local remark = value.remark or ""
 			local url = value.url or ""
+			local headers
 
 			local url_is_local
 			if fs.access(url) then
@@ -2701,7 +2356,7 @@ local execute = function()
 				log(1, i18n.translatef("Start subscribing: %s", '【' .. remark .. '】' .. url .. ' [' .. result .. ']'))
 				tmp_file = "/tmp/" .. cfgid
 				local return_code
-				return_code, value.http_code = curl(url, tmp_file, ua, access_mode, value.hwid, value.custom_hwid)
+				return_code, value.http_code, headers = curl(url, tmp_file, ua, access_mode, value.hwid, value.custom_hwid)
 				if return_code ~= 0 then
 					fail_list[#fail_list + 1] = value
 					luci.sys.call("rm -f " .. tmp_file)
@@ -2713,11 +2368,46 @@ local execute = function()
 					local stdout = f:read("*all")
 					f:close()
 					local raw_data = api.trim(stdout)
+					local auto_dns = value.domain_resolver == nil or value.domain_resolver == ""
+					local resolver
+					raw_data, resolver = prepare_subscription(raw_data, remark, auto_dns)
+					if auto_dns and resolver then
+						-- Only enrich this run's sub_cfg; keep the subscription's Auto setting.
+						value.domain_resolver = resolver.domain_resolver
+						value.domain_resolver_dns = resolver.domain_resolver_dns
+						value.domain_resolver_dns_https = resolver.domain_resolver_dns_https
+					end
+					if headers and headers ~= "" then
+						local info = parse_clash_sub_info(headers)
+						if info then
+							-- Response-header account data takes precedence over node remarks.
+							subscribe_info[cfgid] = info
+							subscribe_info_from_headers[cfgid] = true
+						end
+					end
 					-- Buffer parsing details until the parsed nodes are known to have changed.
 					log_buffer = {}
 					local parsed_nodes = parse_link(raw_data, "2", remark, value)
+					if auto_dns and resolver and resolver.nodes then
+						for _, node in ipairs(parsed_nodes) do
+							local dns = node.address and resolver.nodes[node.address:lower():gsub("%.$", "")]
+							if dns and (node.type == "Xray" or node.type == "sing-box") then
+								node.domain_resolver = dns.domain_resolver
+								node.domain_resolver_dns = dns.domain_resolver_dns
+								node.domain_resolver_dns_https = dns.domain_resolver_dns_https
+							end
+						end
+					end
 					local old_md5 = value.md5 or ""
-					local new_md5 = #parsed_nodes > 0 and api.md5_string(jsonStringify(parsed_nodes)) or ""
+					local md5_content = jsonStringify(parsed_nodes)
+					if value.domain_resolver and value.domain_resolver ~= "" and value.domain_resolver ~= "disable" then
+						local protocol = value.domain_resolver
+						local dns = (protocol == "udp" or protocol == "tcp") and value.domain_resolver_dns or ""
+						local doh = protocol == "https" and value.domain_resolver_dns_https or ""
+						md5_content = md5_content .. jsonStringify({protocol, dns or "", doh or ""})
+					end
+					local new_md5 = #parsed_nodes > 0 and api.md5_string(md5_content) or ""
+					-- Skip rewriting nodes only when both nodes and effective DNS are unchanged.
 					if not manual_sub and new_md5 ~= "" and old_md5 == new_md5 then
 						log_buffer = nil
 						log(1, i18n.translatef("Subscription: [%s] No changes, no update required.", remark))
@@ -2781,6 +2471,7 @@ elseif arg[1] == "add" then
 	local f = assert(io.open("/tmp/links.conf", 'r'))
 	local raw = f:read('*all')
 	f:close()
+	raw = prepare_subscription(raw, arg[2])
 	parse_link(raw, "1", arg[2])
 	if update_node(1) then uci_save(true) end
 	luci.sys.call("rm -f /tmp/links.conf")

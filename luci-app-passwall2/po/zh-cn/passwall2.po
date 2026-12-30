@@ -109,6 +109,9 @@ msgstr "Socks 节点"
 msgid "Current Node"
 msgstr "当前节点"
 
+msgid "Port Status"
+msgstr "端口状态"
+
 msgid "Listen Port"
 msgstr "监听端口"
 
@@ -434,6 +437,12 @@ msgstr "优选节点数量"
 msgid "The load balancer selects the optimal number of nodes, and traffic is randomly distributed among them."
 msgstr "负载均衡器选出最优节点的个数，流量将在这几个节点中随机分配。"
 
+msgid "Maximum RTT (second)"
+msgstr "最大 RTT（秒）"
+
+msgid "The maximum acceptable RTT duration for speed tests."
+msgstr "测速时最高可接受的 RTT 时长。"
+
 msgid "Failure Tolerance (%)"
 msgstr "测速失败率容忍度（%）"
 
@@ -505,6 +514,9 @@ msgstr "导出分享URL"
 
 msgid "Generate QRCode"
 msgstr "生成二维码"
+
+msgid "Share URL is too long to generate a QR code."
+msgstr "分享链接过长，无法生成二维码。"
 
 msgid "Export Config File"
 msgstr "导出配置文件"
@@ -595,6 +607,9 @@ msgstr "QUIC 连接接收窗口"
 
 msgid "QUIC concurrent bidirectional streams"
 msgstr "QUIC 并发双向流的最大数量"
+
+msgid "Keep Alive"
+msgstr "保持连接"
 
 msgid "QUIC KeepAlive interval"
 msgstr "QUIC KeepAlive 间隔"
@@ -754,6 +769,18 @@ msgstr "直连 IP 列表"
 
 msgid "These had been joined ip addresses will connect directly (not entering the core)."
 msgstr "加入的IP段将直连（不进入内核）。"
+
+msgid "Direct User"
+msgstr "直连用户(UID)"
+
+msgid "The specified users will connect directly (not entering the core)."
+msgstr "指定用户(UID)将直接连接（不进入核心）。"
+
+msgid "Direct Group"
+msgstr "直连组(GID)"
+
+msgid "The specified groups will connect directly (not entering the core)."
+msgstr "指定组(GID)将直接连接（不进入核心）。"
 
 msgid "Sniffing"
 msgstr "流量嗅探"
@@ -1208,28 +1235,28 @@ msgstr "不是有效IPv6格式，请重新输入！"
 msgid "Not true format, please re-enter!"
 msgstr "不是正确的格式，请重新输入！"
 
-msgid "Plaintext: If this string matches any part of the targeting domain, this rule takes effet. Example: rule 'sina.com' matches targeting domain 'sina.com', 'sina.com.cn' and 'www.sina.com', but not 'sina.cn'."
+msgid "Plaintext: If this string matches any part of the targeting domain, this rule takes effect. Example: rule 'sina.com' matches targeting domain 'sina.com', 'sina.com.cn' and 'www.sina.com', but not 'sina.cn'."
 msgstr "纯字符串: 当此字符串匹配目标域名中任意部分，该规则生效。比如'sina.com'可以匹配'sina.com'、'sina.com.cn'和'www.sina.com'，但不匹配'sina.cn'。"
 
-msgid "Regular expression: Begining with 'regexp:', the rest is a regular expression. When the regexp matches targeting domain, this rule takes effect. Example: rule 'regexp:\\.goo.*\\.com$' matches 'www.google.com' and 'fonts.googleapis.com', but not 'google.com'."
+msgid "Regular expression: Beginning with 'regexp:', the rest is a regular expression. When the regexp matches targeting domain, this rule takes effect. Example: rule 'regexp:\\.goo.*\\.com$' matches 'www.google.com' and 'fonts.googleapis.com', but not 'google.com'."
 msgstr "正则表达式: 由'regexp:'开始，余下部分是一个正则表达式。当此正则表达式匹配目标域名时，该规则生效。例如'regexp:\\.goo.*\\.com$'匹配'www.google.com'、'fonts.googleapis.com'，但不匹配'google.com'。"
 
-msgid "Subdomain (recommended): Begining with 'domain:' and the rest is a domain. When the targeting domain is exactly the value, or is a subdomain of the value, this rule takes effect. Example: rule 'domain:v2ray.com' matches 'www.v2ray.com', 'v2ray.com', but not 'xv2ray.com'."
+msgid "Subdomain (recommended): Beginning with 'domain:' and the rest is a domain. When the targeting domain is exactly the value, or is a subdomain of the value, this rule takes effect. Example: rule 'domain:v2ray.com' matches 'www.v2ray.com', 'v2ray.com', but not 'xv2ray.com'."
 msgstr "子域名 (推荐): 由'domain:'开始，余下部分是一个域名。当此域名是目标域名或其子域名时，该规则生效。例如'domain:v2ray.com'匹配'www.v2ray.com'、'v2ray.com'，但不匹配'xv2ray.com'。"
 
-msgid "Full domain: Begining with 'full:' and the rest is a domain. When the targeting domain is exactly the value, the rule takes effect. Example: rule 'domain:v2ray.com' matches 'v2ray.com', but not 'www.v2ray.com'."
+msgid "Full domain: Beginning with 'full:' and the rest is a domain. When the targeting domain is exactly the value, the rule takes effect. Example: rule 'full:v2ray.com' matches 'v2ray.com', but not 'www.v2ray.com'."
 msgstr "完整匹配: 由'full:'开始，余下部分是一个域名。当此域名完整匹配目标域名时，该规则生效。例如'full:v2ray.com'匹配'v2ray.com'但不匹配'www.v2ray.com'。"
 
-msgid "Sing-Box rule-set: Begining with 'rule-set:remote:' or 'rule-set:local:'"
+msgid "Sing-Box rule-set: Beginning with 'rule-set:remote:' or 'rule-set:local:'"
 msgstr "Sing-Box 规则集： 由 'rule-set:remote:' 或 'rule-set:local:' 开始"
 
 msgid "Such as:"
 msgstr "例如："
 
-msgid "Pre-defined domain list: Begining with 'geosite:' and the rest is a name, such as geosite:google or geosite:cn."
+msgid "Pre-defined domain list: Beginning with 'geosite:' and the rest is a name, such as geosite:google or geosite:cn."
 msgstr "预定义域名列表：由'geosite:'开头，余下部分是一个名称，如geosite:google或者geosite:cn。"
 
-msgid "Annotation: Begining with #"
+msgid "Annotation: Beginning with #"
 msgstr "注释: 由 # 开头"
 
 msgid "Invert match result."
@@ -1360,6 +1387,9 @@ msgstr "当节点链接未包含该参数时，将使用此设置。"
 
 msgid "%s Node Use Type"
 msgstr "%s 节点使用类型"
+
+msgid "Other"
+msgstr "其他"
 
 msgid "UDP relay mode"
 msgstr "UDP中继模式"
@@ -1565,8 +1595,11 @@ msgstr "无法移动新文件到：%s"
 msgid "An XHttpObject in JSON format, used for sharing."
 msgstr "JSON 格式的 XHttpObject，用来实现分享。"
 
-msgid "Enable Mux.Cool"
-msgstr "启用 Mux.Cool"
+msgid "Multiplex"
+msgstr "多路复用"
+
+msgid "Mux protocol"
+msgstr "多路复用协议"
 
 msgid "Mux concurrency"
 msgstr "最大并发连接数"
@@ -1574,14 +1607,20 @@ msgstr "最大并发连接数"
 msgid "XUDP Mux concurrency"
 msgstr "XUDP 最大并发连接数"
 
+msgid "XUDP UDP/443 policy"
+msgstr "XUDP 的 UDP/443 策略"
+
+msgid "Reject"
+msgstr "拒绝"
+
+msgid "Allow multiplexing"
+msgstr "允许复用"
+
+msgid "Skip multiplexing"
+msgstr "跳过复用"
+
 msgid "Padding"
 msgstr "填充"
-
-msgid "Enable early data"
-msgstr "启用前置数据"
-
-msgid "Early data length"
-msgstr "前置数据最大长度"
 
 msgid "Early data header name"
 msgstr "前置数据 HTTP 头名"
@@ -2070,9 +2109,6 @@ msgstr "【%s】 进程 %s 错误，跳过此透明代理！"
 msgid "Analyzing the node configuration of the Socks service..."
 msgstr "分析 Socks 服务的节点配置..."
 
-msgid "Log file is too long, clear it!"
-msgstr "日志文件过长，清空处理！"
-
 msgid "The task is currently running automatically as a scheduled task; no reconfiguration of the scheduled task is required."
 msgstr "当前为计划任务自动运行，不重新配置定时任务。"
 
@@ -2391,20 +2427,8 @@ msgstr "更新【%s】"
 msgid "Matching node:"
 msgstr "匹配节点："
 
-msgid "First Matching node:"
-msgstr "第一匹配节点："
-
-msgid "Second Matching node:"
-msgstr "第二匹配节点："
-
-msgid "Third Matching node:"
-msgstr "第三匹配节点："
-
-msgid "Fourth Matching node:"
-msgstr "第四匹配节点："
-
-msgid "Fifth Matching node:"
-msgstr "第五匹配节点："
+msgid "Matching node (priority %d):"
+msgstr "第 %d 匹配节点："
 
 msgid "Unable to find the best matching node, now replaced with:"
 msgstr "无法找到最匹配的节点，当前已更换为："
@@ -2508,6 +2532,9 @@ msgstr "更新选项"
 msgid "MASQUE Path"
 msgstr "MASQUE 路径"
 
+msgid "MASQUE XMUX connections"
+msgstr "MASQUE XMUX 连接数"
+
 msgid "Custom HTTP Headers"
 msgstr "自定义 HTTP 请求头"
 
@@ -2582,3 +2609,63 @@ msgstr "显示全部行"
 
 msgid "The filter only hides rows on this page and changes nothing on the router. Select all skips hidden rows."
 msgstr "筛选只在本页隐藏行，不会改动路由器上的设置。全选会跳过隐藏行。"
+
+msgid "Subscription conversion: discard SS node %s, unsupported cipher: %s"
+msgstr "订阅转换：丢弃 SS 节点 %s，不支持的加密方式：%s"
+
+msgid "Subscription conversion: discard SS node %s, unsupported plugin: %s"
+msgstr "订阅转换：丢弃 SS 节点 %s，不支持的插件：%s"
+
+msgid "Subscription conversion: discard Hysteria node %s, unsupported transport: %s"
+msgstr "订阅转换：丢弃 Hysteria 节点 %s，不支持的传输：%s"
+
+msgid "Subscription conversion: discard TUIC node %s, TUIC v4 is not supported."
+msgstr "订阅转换：丢弃 TUIC 节点 %s，不支持 TUIC v4。"
+
+msgid "Subscription conversion: discard TUIC node %s, authentication information is incomplete."
+msgstr "订阅转换：丢弃 TUIC 节点 %s，认证信息不完整。"
+
+msgid "Subscription conversion: discard AnyTLS node %s, Sing-Box does not support AnyTLS + %s"
+msgstr "订阅转换：丢弃 AnyTLS 节点 %s，Sing-Box 不支持 AnyTLS + %s"
+
+msgid "Subscription conversion: discard Snell node %s, Sing-Box does not support Snell + %s"
+msgstr "订阅转换：丢弃 Snell 节点 %s，Sing-Box 不支持 Snell + %s"
+
+msgid "Subscription conversion: discard Snell node %s, Sing-Box does not support Snell versions below 4."
+msgstr "订阅转换：丢弃 Snell 节点 %s，Sing-Box 不支持低于 4 的 Snell 版本。"
+
+msgid "Subscription conversion: discard WireGuard node %s, the current core does not support AmneziaWG."
+msgstr "订阅转换：丢弃 WireGuard 节点 %s，当前核心不支持 AmneziaWG。"
+
+msgid "Subscription conversion: discard MASQUE node %s, the current core does not support h3-l4proxy transport."
+msgstr "订阅转换：丢弃 MASQUE 节点 %s，当前核心不支持 h3-l4proxy 传输。"
+
+msgid "Subscription conversion: skip a malformed node."
+msgstr "订阅转换：跳过格式不完整的节点。"
+
+msgid "Subscription conversion: discard node %s, node information is incomplete."
+msgstr "订阅转换：丢弃节点 %s，节点信息不完整。"
+
+msgid "Subscription conversion: discard node %s, invalid bandwidth format."
+msgstr "订阅转换：丢弃节点 %s，带宽格式不正确。"
+
+msgid "Subscription conversion: discard unsupported node %s, node type: %s"
+msgstr "订阅转换：丢弃不支持的节点 %s，节点类型：%s"
+
+msgid "Subscription conversion: extracted node domain DNS: %s"
+msgstr "订阅转换：已提取节点域名 DNS：%s"
+
+msgid "Subscription conversion: YAML parsing failed: %s"
+msgstr "订阅转换：YAML 解析失败：%s"
+
+msgid "Subscription conversion: Clash subscription detected, converting..."
+msgstr "订阅转换：检测到 Clash 订阅，正在转换……"
+
+msgid "Subscription conversion: discard node %s, conversion failed."
+msgstr "订阅转换：丢弃节点 %s，转换失败。"
+
+msgid "Note: Auto tries to extract node DNS from Clash subscriptions. Disable skips extraction."
+msgstr "注意：自动尝试提取 Clash 订阅中的节点 DNS，禁用则不提取。"
+
+msgid "Never expires"
+msgstr "长期有效"

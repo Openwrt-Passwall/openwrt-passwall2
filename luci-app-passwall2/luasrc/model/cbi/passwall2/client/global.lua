@@ -8,10 +8,7 @@ m = Map()
 
 m:appendTemplate("/cbi/nodes_listvalue_com")
 
-nodes_table = {}
-for k, e in ipairs(api.get_valid_nodes()) do
-	nodes_table[#nodes_table + 1] = e
-end
+nodes_table = api.get_valid_nodes()
 
 local normal_list = {}
 local balancing_list = {}
@@ -91,11 +88,7 @@ o:depends({ node = "",  ['!reverse'] = true })
 o = s:taboption("Main", HideValue, "_is_singbox")
 o:depends("_hide", "1")
 
-current_node_id = m:get(s.section, "node")
-local node_value = s.fields["node"]:formvalue(s.section)
-if node_value then
-	current_node_id = node_value
-end
+current_node_id = api.cbi_preview_node(s, shunt_list)
 current_node = current_node_id and m:get(current_node_id) or {}
 
 o = s:taboption("Main", HideValue, "node_save_before")
@@ -109,6 +102,7 @@ if (has_singbox or has_xray) and #nodes_table > 0 then
 			local shunt_lua = loadfile("/usr/lib/lua/luci/model/cbi/passwall2/client/include/shunt_options.lua")
 			setfenv(shunt_lua, getfenv(1))(m, s, {
 				node = current_node,
+				node_list = api.get_node_list(nodes_table),
 				verify_option = s.fields["node"],
 				tab = "Shunt",
 				tab_desc = translate("Shunt Rule"),
@@ -130,15 +124,7 @@ if (has_singbox or has_xray) and #nodes_table > 0 then
 	end
 end
 
----- Check the transparent proxy component
-local handle = io.popen("lsmod")
-local mods = ""
-if handle then
-	mods = handle:read("*a") or ""
-	handle:close()
-end
-
-if (mods:find("REDIRECT") and mods:find("TPROXY")) or (mods:find("nft_redir") and mods:find("nft_tproxy")) then
+if api.get_transparent_proxy_support() then
 	o = s:taboption("Main", Flag, "localhost_proxy", translate("Localhost Proxy"), translate("When selected, localhost can transparent proxy."))
 	o.default = "1"
 	o.rmempty = false
@@ -331,7 +317,7 @@ s:tab("maintain", translate("Maintain"))
 o = s:taboption("maintain", DummyValue, "")
 o.template = m:template_path("/global/backup")
 
-m:appendTemplate("/include/node_change", { verify_option = s.fields["node"], shunt_list = api.jsonc.stringify(shunt_list) })
+m:appendTemplate("/include/node_change", { verify_option = s.fields["node"], shunt_list = shunt_list })
 
 -- [[ Socks Server ]]--
 o = s:taboption("Main", Flag, "socks_enabled", "Socks " .. translate("Main switch"))
@@ -348,11 +334,31 @@ function s2.create(e, t)
 	TypedSection.create(e, uid)
 	luci.http.redirect(e.extedit:format(uid))
 end
+function s2.remove(e, t)
+	local map = e.map
+	local function remove_from_list(s, option)
+		local nodes = s[option]
+		if not nodes then return end
+		if type(nodes) ~= "table" then nodes = { nodes } end
+		local remaining = {}
+		for _, node in ipairs(nodes) do
+			if node ~= t then
+				remaining[#remaining + 1] = node
+			end
+		end
+		if #remaining < #nodes then
+			map:set(s[".name"], option, remaining)
+		end
+	end
 
-o = s2:option(DummyValue, "status", translate("Status"))
-o.rawhtml = true
-o.cfgvalue = function(t, n)
-	return string.format('<div class="_status" socks_id="%s"></div>', n)
+	map:foreach("nodes", function(s)
+		remove_from_list(s, "urltest_node")
+		remove_from_list(s, "balancing_node")
+		if s.fallback_node == t then
+			map:del(s[".name"], "fallback_node")
+		end
+	end)
+	TypedSection.remove(e, t)
 end
 
 ---- Enable
@@ -376,29 +382,23 @@ o.cfgvalue = function(_, n)
 	end
 end
 
-local n = 1
-m:foreach("socks", function(s)
-	if s[".name"] == section then
-		return false
-	end
-	n = n + 1
-end)
-
-o = s2:option(Value, "port", "Socks " .. translate("Listen Port"))
-o.default = n + 1080
-o.datatype = "port"
-o.rmempty = false
-
---[[
-if has_singbox or has_xray then
-	o = s2:option(Value, "http_port", "HTTP " .. translate("Listen Port") .. " " .. translate("0 is not use"))
-	o.default = 0
-	o.datatype = "port"
+o = s2:option(DummyValue, "port_status", translate("Port Status"))
+o.rawhtml = true
+o.cfgvalue = function(t, n)
+	local socks = m:get(n, "port") or "0"
+	local http = m:get(n, "http_port") or "0"
+	return string.format([[
+	<div class="_socks_status" socks_id="%s">
+		<span class="_socks"></span> SOCKS: %s
+		<br>
+		<span class="_http"></span> HTTP: %s
+	</div>
+	]], n, socks, http)
 end
-]]--
 
 local o_node = s.fields["node"]
 local o_socks = s2.fields["node"]
+o_socks.lv_static_choices = true
 for k, v in pairs(nodes_table) do
 	if #normal_list == 0 and #iface_list == 0 then
 		break

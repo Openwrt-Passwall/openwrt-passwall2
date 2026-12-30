@@ -6,6 +6,7 @@ m.redirect = api.url("server")
 
 if not arg[1] or not m:get(arg[1]) then
 	luci.http.redirect(m.redirect)
+	return
 end
 
 m:appendTemplate("/server/config_header", {section = arg[1]})
@@ -32,19 +33,38 @@ o = s:option(Value, "remarks", translate("Remarks"))
 o.default = translate("Remarks")
 o.rmempty = false
 
-o = s:option(ListValue, "type", translate("Type"))
+local type_option = s:option(ListValue, "type", translate("Type"))
+local preview
+s.val.type, preview = api.cbi_preview(type_option, "type")
 
 local type_table = {}
 for filename in api.fs.dir(types_dir) do
-	table.insert(type_table, filename)
+	if filename:match("^%d+_") then
+		table.insert(type_table, filename)
+	end
 end
 table.sort(type_table, function(a, b)
-	return a < b
+	return tonumber(a:match("^%d+")) < tonumber(b:match("^%d+"))
 end)
 
 for index, value in ipairs(type_table) do
 	local p_func = loadfile(types_dir .. value)
 	setfenv(p_func, getfenv(1))(m, s)
+end
+
+-- Core scripts register installed cores. Drop stale previews of unavailable cores.
+if preview and not api.is_exist(type_option.keylist, s.val.type) then
+	luci.http.redirect(api.url("server_config", arg[1]))
+	return
+end
+
+-- Start with the new core's default protocol.
+local protocol
+for _, field in pairs(s.fields) do
+	if field.config_option == "protocol" then protocol = field end
+end
+if preview and protocol and s.val.type ~= m:get(arg[1], "type") then
+	protocol.cfgvalue = function() return nil end
 end
 
 m:appendTemplate("/server/config_footer", {section = arg[1]})

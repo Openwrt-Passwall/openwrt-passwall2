@@ -8,15 +8,72 @@ local section_id = self.section_id
 local section_type = self.section_type
 local tab_name = self.tab_name
 -%>
+<input type="hidden" name="pw_rule_order" value="<%=pcdata(self.rule_order)%>" />
+<style id="shunt-pending-<%=config%>-<%=section_type%>">
+#cbi-<%=config%>-<%=section_type%> { display: none !important; }
+</style>
 <style>
 .shunt_hidden {
 	display: none !important;
 	visibility: hidden !important;
 }
+
+@media screen and (max-width: 1152px) {
+	/* Use the same narrow-screen table layout across themes. */
+	#cbi-<%=config%>-<%=section_type%> .cbi-section-table,
+	#cbi-<%=config%>-<%=section_type%> .cbi-section-table > tbody {
+		display: block;
+	}
+
+	#cbi-<%=config%>-<%=section_type%> .cbi-section-table-titles {
+		display: none !important;
+	}
+
+	#cbi-<%=config%>-<%=section_type%> .cbi-section-table-row {
+		display: flex;
+		flex-wrap: wrap;
+	}
+
+	#cbi-<%=config%>-<%=section_type%> .cbi-section-table-row > .td {
+		display: block;
+		box-sizing: border-box;
+		margin: 0;
+		flex: 1 1 50%;
+		min-width: 0;
+		width: auto !important;
+		height: auto;
+	}
+
+	#cbi-<%=config%>-<%=section_type%> .cbi-section-table-row > .td[data-title]::before {
+		content: attr(data-title);
+		display: block;
+	}
+
+	#cbi-<%=config%>-<%=section_type%> .cbi-section-table-row > .td.cbi-section-actions {
+		flex: 1 1 100%;
+	}
+
+	#cbi-<%=config%>-<%=section_type%> .cbi-value-field input:not([type="checkbox"], [type="radio"], [type="hidden"]),
+	#cbi-<%=config%>-<%=section_type%> .cbi-value-field select {
+		box-sizing: border-box;
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	/* Leave most of each mobile row for the node selector. */
+	#cbi-<%=config%>-<%=section_type%> .cbi-section-table-row > .td:is([data-name="remarks"], [data-name="_fakedns"]) {
+		flex: 0 0 6.5em;
+	}
+
+	#cbi-<%=config%>-<%=section_type%> .cbi-section-table-row > .td:is([data-name="_node"], [data-name="_proxy_tag"]) {
+		flex: 1 1 calc(100% - 6.5em);
+		min-width: 0;
+	}
+}
 </style>
 <script type="text/javascript">
 	//<![CDATA[
-	var normal_list = JSON.parse('<%=self.normal_list%>');
+	var normal_ids = <%=self.normal_ids%>;
 
 	function check_fakedns(id, val) {
 		const dom_id = "cbid.table." + id + ".";
@@ -43,7 +100,7 @@ local tab_name = self.tab_name
 			const selectNode = document.getElementById(dom_id + "_node");
 			val = selectNode.value;
 		}
-		if (val == "" || val.startsWith("_") || val.startsWith("socks_") || !normal_list.find(element => element.id == val)) {
+		if (val == "" || val.startsWith("_") || val.startsWith("socks_") || normal_ids[val] !== true) {
 			const hiddenSelect = document.getElementById(cbid);
 			const panel = document.getElementById(cbid + ".panel");
 			const display = document.getElementById(cbid + ".display");
@@ -54,16 +111,6 @@ local tab_name = self.tab_name
 			proxy_tag_dom?.classList.add('shunt_hidden');
 		} else {
 			proxy_tag_dom?.classList.remove('shunt_hidden');
-		}
-	}
-	function refresh_depends() {
-		const table_dom = document.getElementById("cbi-<%=config%>-<%=section_type%>");
-		if (table_dom) {
-			const trs = table_dom.getElementsByTagName("tr");
-			for (let i = 1; i < trs.length;i++) {
-				check_fakedns(i);
-				check_proxy_tag(i);
-			}
 		}
 	}
 	const shunt = {
@@ -86,6 +133,7 @@ local tab_name = self.tab_name
 			try { document.querySelector('li[data-tab*="<%=tab_name%>"]')?.classList.add('shunt_hidden'); } catch (error) {}
 			const shunt_taboption = document.getElementById("container.<%=config%>.<%=section_id%>.<%=tab_name%>");
 			if (shunt_taboption) {
+				shunt_taboption.classList.add('shunt_hidden');
 				[...shunt_taboption.querySelectorAll('[name]')].forEach(el => {
 					const nameValue = el.getAttribute('name');
 					el.setAttribute('o-name', nameValue);
@@ -101,6 +149,7 @@ local tab_name = self.tab_name
 			try { document.querySelector('li[data-tab*="<%=tab_name%>"]')?.classList.remove('shunt_hidden'); } catch (error) {}
 			const shunt_taboption = document.getElementById("container.<%=config%>.<%=section_id%>.<%=tab_name%>");
 			if (shunt_taboption) {
+				shunt_taboption.classList.remove('shunt_hidden');
 				[...shunt_taboption.querySelectorAll('[o-name]')].forEach(el => {
 					const nameValue = el.getAttribute('o-name');
 					el.setAttribute('name', nameValue);
@@ -111,25 +160,16 @@ local tab_name = self.tab_name
 		}
 	}
 	document.addEventListener("DOMContentLoaded", function () {
-		shunt.tab();
-		waitForElement('select[name*="<%=config%>"][name*="shunt_group"]', function(el) {
-			let o_val = el.value;
-			el.addEventListener("change", () => {
-				el.blur();
-				if (o_val != el.value) {
-					update_config("<%=node_id%>", {
-						shunt_group: getOption("<%=config%>", "<%=section_id%>", "shunt_group").value,
-					}, get_current_url());
-				}
-			});
-		});
-		setTimeout(() => {
-			refresh_depends();
+		try {
+			shunt.tab();
 			const table_dom = document.getElementById("cbi-<%=config%>-<%=section_type%>");
 			if (table_dom) {
 				const trs = table_dom.getElementsByTagName("tr");
 				for (let i = 1; i < trs.length;i++) {
 					const selectNode = document.getElementById("cbid.table." + i + "._node.main");
+					if (!selectNode) continue;
+					check_fakedns(i);
+					check_proxy_tag(i);
 					selectNode.addEventListener("change", function(el){
 						let new_val = el.target.value
 						check_fakedns(i, new_val);
@@ -141,7 +181,23 @@ local tab_name = self.tab_name
 					}
 				}
 			}
-		}, 200)
+		} finally {
+			document.getElementById("shunt-pending-<%=config%>-<%=section_type%>")?.remove();
+		}
+		waitForElement('select[name*="<%=config%>"][name*="shunt_group"]', function(el) {
+			let o_val = el.value;
+			el.addEventListener("change", () => {
+				el.blur();
+				if (o_val != el.value) {
+					<% if tab_name then -%>
+					pwPreview({ node: "<%=node_id%>", shunt_group: el.value });
+					<% else -%>
+					pwPreview({ type: getOption("<%=config%>", "<%=section_id%>", "type").value,
+						protocol: "_shunt", shunt_group: el.value });
+					<% end -%>
+				}
+			});
+		});
 	});
 	//]]>
 </script>

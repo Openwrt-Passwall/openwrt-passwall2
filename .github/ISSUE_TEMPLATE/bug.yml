@@ -9,6 +9,19 @@ body:
     attributes:
       value: |
         Please fill in this specification. Effective feedback will help us better solve your problem.
+        If you are using a third-party modified or rebuilt version, please contact its maintainer first. The official maintainers may ask you to reproduce the issue on an official version before further investigation.
+
+  - type: dropdown
+    id: version-source
+    attributes:
+      label: Source of the version you are using
+      description: Identify the source of the PassWall2 version used when reporting this issue.
+      options:
+        - Released from the official PassWall2 repository
+        - Modified, rebuilt, or integrated by a third party
+        - Not sure
+    validations:
+      required: true
 
   - type: textarea
     id: description

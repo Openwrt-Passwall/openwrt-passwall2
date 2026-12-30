@@ -16,7 +16,7 @@ config global
 dns.google.com 8.8.8.8'
 	option log_node '1'
 	option loglevel 'error'
-	
+
 config global_haproxy
 	option balancing_enable '0'
 
@@ -53,7 +53,7 @@ config global_app
 
 config global_subscribe
 	option filter_keyword_mode '1'
-	
+
 config global_singbox
 
 config nodes 'examplenode'
@@ -73,6 +73,11 @@ config nodes 'rulenode'
 	option type 'Xray'
 	option protocol '_shunt'
 	option PrivateIP '_direct'
+	option DirectFront '_direct'
+	option ProxyFront '_default'
+	option DirectGame '_direct'
+	option ProxyGame '_default'
+	option CN '_direct'
 	option default_node 'examplenode'
 	option domainStrategy 'IPOnDemand'
 	option domainMatcher 'hybrid'
