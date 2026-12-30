@@ -1816,9 +1816,10 @@ function gen_config(var)
 					if e.network then
 						local network = {}
 						string.gsub(e.network, '[^' .. "," .. ']+', function(w)
-							table.insert(network, w)
+							w = api.trim(w)
+							if w ~= "" then table.insert(network, w) end
 						end)
-						rule.network = network
+						rule.network = #network > 0 and network or nil
 					end
 
 					if e.source then
@@ -1859,6 +1860,8 @@ function gen_config(var)
 						local port = {}
 						local port_range = {}
 						string.gsub(e.port, '[^' .. "," .. ']+', function(w)
+							w = api.trim(w)
+							if w == "" then return end
 							if tonumber(w) and tonumber(w) >= 1 and tonumber(w) <= 65535 then
 								table.insert(port, tonumber(w))
 							else
@@ -1885,7 +1888,8 @@ function gen_config(var)
 							invert = e.invert == "1" and true or nil
 						}
 						string.gsub(e.domain_list, '[^' .. "\r\n" .. ']+', function(w)
-							if w:find("#") == 1 then return end
+							w = api.trim(w)
+							if w == "" or w:find("#") == 1 then return end
 							if w:find("geosite:") == 1 then
 								local _geosite = w:sub(1 + #"geosite:")
 								local t = geo_rule_set("geosite", _geosite)
@@ -1937,7 +1941,8 @@ function gen_config(var)
 						local ip_cidr = {}
 						local is_private = false
 						string.gsub(e.ip_list, '[^' .. "\r\n" .. ']+', function(w)
-							if w:find("#") == 1 then return end
+							w = api.trim(w)
+							if w == "" or w:find("#") == 1 then return end
 							if w:find("geoip:") == 1 then
 								local _geoip = w:sub(1 + #"geoip:")
 								if _geoip == "private" then
@@ -1966,6 +1971,10 @@ function gen_config(var)
 						rule.ip_cidr = #ip_cidr > 0 and ip_cidr or nil
 					end
 					rule.rule_set = #rule_set > 0 and rule_set or nil
+					if not (has_domain_match or rule.ip_cidr or rule.ip_is_private or rule.rule_set or
+						rule.network or rule.port or rule.port_range) then
+						return
+					end
 					rule.invert = e.invert == "1" and true or nil
 
 					if ipv6_wireguard_tags[outboundTag] and has_domain_match then
