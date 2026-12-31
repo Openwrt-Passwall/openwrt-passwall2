@@ -290,10 +290,15 @@ if api.fs.access("/usr/sbin/nft") or api.fs.access("/sbin/nft") then
 	enabled.rmempty = false
 	function enabled.validate(self, value)
 		if value == "1" then
-			for _, key in ipairs({"flow_offloading", "flow_offloading_hw"}) do
-				if api.uci:get("firewall", "@defaults[0]", key) == "1" then
-					return nil, translate("Disable software and hardware flow offloading and restart the firewall first.")
+			local on = { ["1"] = true, yes = true, on = true, ["true"] = true, enabled = true }
+			local offloaded = false
+			api.uci:foreach("firewall", "defaults", function(defaults)
+				if on[defaults.flow_offloading] or on[defaults.flow_offloading_hw] then
+					offloaded = true
 				end
+			end)
+			if offloaded then
+				return nil, translate("Disable software and hardware flow offloading and restart the firewall first.")
 			end
 		end
 		return value

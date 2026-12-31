@@ -4,9 +4,34 @@ set -f
 exec 9>>/var/lock/passwall2-guard.lock || exit 1
 flock -x 9 || exit 1
 uci -q get 'passwall2.@global[0]' >/dev/null || exit 1
-mode=$(uci -q get 'passwall2.@global[0].kill_switch')
+# Read one snapshot. Preserve entry boundaries before building shell lists.
+. /lib/functions.sh
+guard_section=
+invalid_lan=0
+invalid_endpoint=0
+config_cb() {
+	if [ "$1" = global ] && [ -z "$guard_section" ]; then
+		guard_section=$2
+	fi
+}
+option_cb() {
+	[ "$CONFIG_SECTION" = "$guard_section" ] || return 0
+	case "$1:$2" in
+		guard_lan:|guard_lan:*[[:space:]]*) invalid_lan=1 ;;
+		guard_endpoint:|guard_endpoint:*[[:space:]]*) invalid_endpoint=1 ;;
+	esac
+}
+list_cb() { option_cb "$@"; }
+config_load passwall2 || exit 1
+[ -n "$guard_section" ] || exit 1
+config_get mode "$guard_section" kill_switch
 case "$mode" in
-	''|0)
+	'')
+		# Missing settings are normal on a fresh install. Never disarm
+		# an existing table after a partial restore or option removal.
+		if nft list table inet pw2_guard >/dev/null 2>&1; then exit 1; fi
+		exit 0 ;;
+	0)
 		command -v nft >/dev/null || exit 0
 		nft list table inet pw2_guard >/dev/null 2>&1 || exit 0
 		exec nft delete table inet pw2_guard ;;
@@ -14,10 +39,8 @@ case "$mode" in
 	*) exit 1 ;;
 esac
 
-devices=$(uci -q get 'passwall2.@global[0].guard_lan')
-endpoints=$(uci -q get 'passwall2.@global[0].guard_endpoint')
-[ -n "$devices" ] || devices=br-lan
-invalid_lan=0
+config_get devices "$guard_section" guard_lan br-lan
+config_get endpoints "$guard_section" guard_endpoint
 for device in $devices; do
 	case "$device" in
 		*[!a-zA-Z0-9_.-]*|.|..|lo) invalid_lan=1 ;;
@@ -60,6 +83,7 @@ fi
 if ! nft list table inet pw2_guard >/dev/null 2>&1; then
 	apply_guard "" || exit 1
 fi
+[ "$invalid_endpoint" = 0 ] || exit 1
 rules=""
 for entry in $endpoints; do
 	proto=${entry%%/*}

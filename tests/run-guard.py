@@ -62,12 +62,12 @@ def run(work, images, version):
             guest.wait()
         output = (work / "router").read_text(errors="replace")
         print(output, flush=True)
+    if code or "GUARD_PASS" not in output.splitlines():
+        raise RuntimeError(f"{version} failed")
     peer_log = (work / "peer").read_text(errors="replace")
     if "PASS_REDIRECT" not in peer_log.splitlines():
         print(peer_log)
         raise RuntimeError("The peer did not receive the intercepted HTTP response")
-    if code or "GUARD_PASS" not in output.splitlines():
-        raise RuntimeError(f"{version} failed")
 
 
 if __name__ == "__main__":

@@ -69,6 +69,28 @@ blocked() {
 }
 blocked
 echo PASS_ENABLED
+reject_update() {
+	if "$guard"; then exit 1; fi
+	nft list table inet pw2_guard >/dev/null
+	if nft list chain inet pw2_guard local_out | grep -q 'oifname "eth0"'; then exit 1; fi
+}
+uci delete 'passwall2.@global[0].kill_switch'
+reject_update
+uci set 'passwall2.@global[0].kill_switch=1'
+uci set 'passwall2.@global[0].guard_lan=br-lan eth0'
+reject_update
+uci revert passwall2
+uci set 'passwall2.@global[0].kill_switch=1'
+uci add_list 'passwall2.@global[0].guard_lan=br-lan eth0'
+reject_update
+uci revert passwall2
+uci set 'passwall2.@global[0].kill_switch=1'
+uci set 'passwall2.@global[0].guard_endpoint=tcp/192.0.2.2/8080 tcp/192.0.2.2/8081'
+reject_update
+uci revert passwall2
+uci set 'passwall2.@global[0].kill_switch=1'
+blocked
+echo PASS_MALFORMED
 nft delete table inet passwall2
 nft delete table inet fw4
 nft add table inet fw4

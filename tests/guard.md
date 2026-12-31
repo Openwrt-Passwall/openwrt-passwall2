@@ -40,7 +40,9 @@ nft list table inet pw2_guard
 ```
 
 A first activation installs a restrictive baseline before adding exceptions.
-An invalid update keeps the prior table. PassWall2 stop/restart does not
+An invalid update keeps the prior table. Use one device or transport per
+UCI list entry. Only an explicit `kill_switch=0` removes the active table.
+Removing the option cannot restore protection after a reboot. PassWall2 stop/restart does not
 remove it. A full ruleset flush, firewall service stop that flushes all
 tables, missing kernel support or failed initial installation can leave the
 router unprotected. Reapply and check the table before reconnecting clients.
@@ -69,3 +71,7 @@ python3 tests/run-guard.py /path/to/images 24.10.5
 The test uses real UCI, nftables, HTTP and DNS endpoints with a minimal
 guest init. It simulates proxy rule removal and fw4 table recreation.
 It does not launch full procd, LuCI, Xray or sing-box.
+
+Run `lua5.1 tests/guard-luci.lua` separately to test the LuCI offload
+validator with a simulated UCI cursor. This checks software and hardware
+flags, including boolean aliases, and verifies that disabling remains possible.
