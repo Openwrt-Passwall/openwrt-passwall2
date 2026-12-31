@@ -744,13 +744,19 @@ stop_crontab() {
 
 start_haproxy() {
 	[ "$(config_n_get @global_haproxy[0] balancing_enable 0)" != "1" ] && return
+	local haproxy_bin
+	haproxy_bin=$(first_type haproxy)
+	[ -n "$haproxy_bin" ] || { log_i18n 0 "%s not found." "HAProxy"; return 1; }
 	haproxy_path=$TMP_PATH/haproxy
 	haproxy_conf="config.cfg"
 	lua "$APP_PATH/haproxy.lua" -path "$haproxy_path" -conf "$haproxy_conf" || {
 		log_i18n 0 "HAProxy configuration generation failed."
 		return 1
 	}
-	ln_run 0 "$(first_type haproxy)" haproxy "/dev/null" -f "${haproxy_path}/${haproxy_conf}"
+	ln_run 0 "$haproxy_bin" haproxy "/dev/null" -f "${haproxy_path}/${haproxy_conf}"
+	if [ "$(config_n_get @global_haproxy[0] balancingStrategy roundrobin)" = "smart" ]; then
+		ln_run 0 lua haproxy_smart /dev/null "$APP_PATH/haproxy_smart.lua" "$haproxy_path" "$(config_n_get @global_haproxy[0] health_check_inter 60)"
+	fi
 }
 
 run_copy_dnsmasq() {
