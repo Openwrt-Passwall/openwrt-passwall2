@@ -357,7 +357,7 @@ run_singbox() {
 }
 
 run_socks() {
-	local flag node bind socks_port config_file http_port http_config_file relay_port log_file no_run
+	local flag node bind socks_port config_file http_port http_config_file relay_port log_file no_run json_leaf
 	eval_set_val $@
 	[ -n "$config_file" ] && [ -z "$(echo ${config_file} | grep $TMP_PATH)" ] && config_file=$TMP_PATH/$config_file
 	[ -n "$http_port" ] || http_port=0
@@ -461,6 +461,7 @@ run_socks() {
 		json_add_string "direct_dns_${DIRECT_DNS_PROTO}_server" "${DIRECT_DNS_SERVER}"
 		json_add_string "direct_dns_${DIRECT_DNS_PROTO}_port" "${DIRECT_DNS_PORT}"
 		json_add_string "direct_dns_query_strategy" "${DIRECT_DNS_QUERY_STRATEGY}"
+		[ "$json_leaf" = 1 ] && json_add_string "json_leaf" "1"
 		local _json_arg="$(json_dump)"
 		if [ "$protocol" = "_custom" ]; then
 			# Never launch or cache a child with a partial configuration.

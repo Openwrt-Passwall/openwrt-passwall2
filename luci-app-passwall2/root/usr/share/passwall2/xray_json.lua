@@ -96,6 +96,9 @@ end
 
 local function generate(profile, args)
 	local socks, http = validate(profile)
+	if args.json_routing == "only" then
+		require("luci.passwall2.json_routing").apply_only(profile, args.json_outbound)
+	end
 	configure(socks, args)
 	if args.local_http_port and args.local_http_port ~= "" then
 		if not http then

@@ -1234,9 +1234,41 @@ table td, .table .td {
 			document.getElementById("add_link_div").style.display = "none";
 			document.body.classList.remove('modal-open');
 		},
+		json_options() {
+			const json = /^\s*[\[{]/.test(document.getElementById("nodes_link").value);
+			const mode = document.getElementById("pw_json_mode").value;
+			document.getElementById("pw_json_options").hidden = !json;
+			document.getElementById("pw_json_template").hidden = mode === "original";
+			document.getElementById("pw_json_tag").hidden = mode !== "only";
+			return json;
+		},
+		async add_json(profile, group) {
+			const mode = document.getElementById("pw_json_mode").value;
+			const template = document.getElementById("pw_json_shunt").value;
+			if (mode !== "original" && !template) return alert("<%:Select an Xray Shunt%>");
+			const button = document.querySelector("#add_link_button_container .cbi-button-add");
+			button.disabled = true;
+			try {
+				JSON.parse(profile);
+				const data = new FormData();
+				data.append("json_profile", profile);
+				data.append("group", group || "default");
+				data.append("json_routing", mode);
+				data.append("json_shunt", template);
+				data.append("json_outbound", document.getElementById("pw_json_outbound").value);
+				const result = await fetch('<%=api.url("link_add_node")%>', {method: "POST", body: data});
+				if (!result.ok || (await result.text()).trim() !== "OK") throw new Error();
+				window.location.href = '<%=api.url("node_list")%>';
+			} catch (error) {
+				alert("<%:Check the Xray JSON, Shunt selection and proxy outbound tag.%>");
+			} finally {
+				button.disabled = false;
+			}
+		},
 		add_node() {
 			let nodes_link = document.getElementById("nodes_link").value;
 			const group = get_group_value("addlink_group_custom");
+			if (this.json_options()) return this.add_json(nodes_link, group);
 			nodes_link = nodes_link.replace(/\t/g, "").replace(/\r\n|\r/g, "\n").replace(/<[^>]*>/g, '').trim();
 			if (nodes_link != "") {
 				nodes_link = decodeIfBase64(nodes_link);
@@ -1790,8 +1822,8 @@ table td, .table .td {
 	<div id="add_link_modal_container">
 		<h3><%:Add the node via the link%></h3>
 		<div class="value-custom">
-			<textarea id="nodes_link" rows="10"></textarea>
-			<p id="nodes_link_text"><%:Enter share links, one per line. Subscription links are not supported!%></p>
+			<textarea id="nodes_link" rows="10" oninput="add_link_div.json_options()"></textarea>
+			<p id="nodes_link_text"><%:Enter share links, one per line, or paste Xray JSON with a name or remarks and a SOCKS inbound.%></p>
 		</div>
 		<div class="value-custom">
 			<div class="value-field-custom">
@@ -1800,6 +1832,29 @@ table td, .table .td {
 					<input id="addlink_group" name="addlink_group" class="cbi-input-text" type="text" value="default" disabled>
 				</div>
 			</div>
+		</div>
+		<div id="pw_json_options" hidden>
+			<label for="pw_json_mode"><%:Apply PassWall2 Routing Rules%></label>
+			<select id="pw_json_mode" onchange="add_link_div.json_options()">
+				<option value="original"><%:Original JSON%></option>
+				<option value="first"><%:PassWall2 Rules First%></option>
+				<option value="only"><%:PassWall2 Only%></option>
+			</select>
+			<p id="pw_json_template" hidden>
+				<select id="pw_json_shunt" aria-label="<%:Xray Shunt%>">
+					<option value=""><%:Select an Xray Shunt%></option>
+					<% map:foreach("nodes", function(n)
+						if n.type == "Xray" and n.protocol == "_shunt" then %>
+						<option value="<%=pcdata(n[".name"])%>"><%=pcdata(n.remarks or n[".name"])%></option>
+					<% end end) %>
+				</select>
+				<%:Matched Shunt rules take priority. Unmatched traffic uses the JSON profile.%>
+			</p>
+			<p id="pw_json_tag" hidden>
+				<label for="pw_json_outbound"><%:JSON proxy outbound tag%></label>
+				<input id="pw_json_outbound" type="text" maxlength="255">
+				<%:Only mode ignores JSON routing. Specify a tag for multiple proxy outbounds.%>
+			</p>
 		</div>
 		<div id="add_link_button_container">
 			<input class="btn cbi-button cbi-button-add" type="button" onclick="add_link_div.add_node()" value="<%:Add%>" />

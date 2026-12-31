@@ -52,7 +52,7 @@ end
 if not update_lock:lock("tlock") then
 	if arg[3] ~= "cron" then
 		log(0, i18n.translate("A subscription or rule update is already running. Skipping this request."))
-		os.exit(0)
+		os.exit(arg[1] == "add_json" and 1 or 0)
 	end
 	local running = ({s = i18n.translate("Subscription"), r = i18n.translate("Rule Update")})[update_lock:read(1)] or i18n.translate("Subscription/Rule Update")
 	update_lock:seek(0, "set")
@@ -2212,7 +2212,7 @@ local function prepare_subscription(raw, group, auto_dns)
 	return parseClashNode(raw, group, auto_dns)
 end
 
-local function parse_link(raw, add_mode, group, sub_cfg)
+local function parse_link(raw, add_mode, group, sub_cfg, import_policy)
 	if raw and #raw > 0 then
 		local cfgid
 		if sub_cfg then
@@ -2228,6 +2228,21 @@ local function parse_link(raw, add_mode, group, sub_cfg)
 				return {}
 			end
 			szType = "xray-json"
+			local options = import_policy or sub_cfg or {}
+			local policy = require "luci.passwall2.json_routing"
+			local ok = pcall(function()
+				local settings = policy.settings(options.json_routing, options.json_shunt, options.json_outbound, uci_get)
+				for _, node in ipairs(nodes) do
+					if settings.json_routing == "only" then
+						policy.select_proxy(jsonParse(node.custom_config), settings.json_outbound)
+					end
+					for key, value in pairs(settings) do node[key] = value end
+				end
+			end)
+			if not ok then
+				log(2, i18n.translate("Invalid JSON routing settings. Existing nodes are retained."))
+				return {}
+			end
 			for _, node in ipairs(nodes) do
 				node.add_mode = add_mode
 				node.group = group
@@ -2476,6 +2491,15 @@ if arg[1] == "start" then
 		log(1, i18n.translate("An error occurred during subscription."))
 	end)
 	log(0, i18n.translate("Subscription complete...") .. "\n")
+elseif arg[1] == "add_json" then
+	local file = assert(io.open(arg[3], "r"))
+	local raw = file:read(2097153)
+	file:close()
+	if not raw or #raw > 2097152 or not is_xray_json_document(raw) then os.exit(1) end
+	local options = {json_routing = arg[4], json_shunt = arg[5], json_outbound = arg[6]}
+	local imported = parse_link(raw, "1", arg[2], nil, options)
+	if not imported or #imported == 0 or not update_node(1) then os.exit(1) end
+	uci_save(true)
 elseif arg[1] == "add" then
 	local f = assert(io.open("/tmp/links.conf", 'r'))
 	local raw = f:read('*all')

@@ -5,6 +5,7 @@ local jsonc = api.jsonc
 local fs = api.fs
 local CACHE_PATH = api.CACHE_PATH
 
+local json_parent
 local GLOBAL = {
 	DNS_SERVER = {},
 	DNS_HOSTNAME = {}
@@ -64,6 +65,13 @@ function gen_outbound(flag, node, tag, proxy_table)
 		end
 
 		if node.type ~= "Xray" or node.protocol == "_custom" then
+			-- A raw child must never reuse the port of its policy wrapper.
+			local leaf = json_parent and node_id == json_parent
+			if json_parent and not leaf and node.protocol == "_custom" and
+				node.json_routing and node.json_routing ~= "original" then
+				error("Nested JSON routing templates are not supported")
+			end
+			local cache_id = leaf and ("json_leaf_" .. node_id) or node_id
 			local new_port
 			local run_socks_instance = true
 			if NO_RUN then
@@ -73,7 +81,7 @@ function gen_outbound(flag, node, tag, proxy_table)
 			else
 				local relay_port = (proxy_tag and node.port) and tostring(node.port) or ""
 				if relay_port == "" then
-					local cache = api.get_socks_port_by_cache(node_id)
+					local cache = api.get_socks_port_by_cache(cache_id)
 					if cache then
 						new_port = cache
 						run_socks_instance = nil
@@ -86,12 +94,13 @@ function gen_outbound(flag, node, tag, proxy_table)
 						config_file = string.format("nodesocks_%s_%s_%s.json", tag, node_id, new_port)
 					end
 					local status = sys.call(string.format('/usr/share/passwall2/app.sh run_socks "%s"> /dev/null',
-						string.format("flag=%s node=%s bind=%s socks_port=%s config_file=%s relay_port=%s",
+						string.format("flag=%s node=%s bind=%s socks_port=%s config_file=%s json_leaf=%s relay_port=%s",
 							new_port, --flag
 							node_id, --node
 							"127.0.0.1", --bind
 							new_port, --socks port
 							config_file, --config file
+							leaf and "1" or "0",
 							relay_port --relay port
 							)
 						)
@@ -100,7 +109,7 @@ function gen_outbound(flag, node, tag, proxy_table)
 						error("Unable to start Xray JSON SOCKS child")
 					end
 					if relay_port == "" then
-						api.set_socks_port_to_cache(node_id, new_port)
+						api.set_socks_port_to_cache(cache_id, new_port)
 					end
 				end
 			end
@@ -1088,7 +1097,17 @@ function gen_config(var)
 	end
 
 	local node = node_id and api.uci_get_c(node_id) or nil
+	json_parent = nil
+	if node and node.protocol == "_custom" and var.json_leaf ~= "1" then
+		local wrapper = require("luci.passwall2.json_routing").wrapper(api, node)
+		if wrapper then
+			json_parent = node_id
+			node = wrapper
+		end
+	end
 	if node and node.protocol == "_custom" and not redir_port and not dns_listen_port then
+		var.json_routing = node.json_routing
+		var.json_outbound = node.json_outbound
 		local path = api.trim(sys.exec("mktemp /tmp/passwall2-json.XXXXXX") or "")
 		if not path:match("^/tmp/passwall2%-json%.[%w]+$") then
 			error("Unable to create private Xray configuration file")
@@ -1553,10 +1572,13 @@ function gen_config(var)
 
 			--shunt rule
 			api.uci_foreach_c("shunt_rules", function(e)
-				if node["shunt_group"] ~= e.group then
+				if (node.shunt_group or ""):lower() ~= (e.group or ""):lower() then
 					return
 				end
 				local outboundTag = gen_shunt_node(e[".name"])
+				if json_parent and node[e[".name"]] and node[e[".name"]] ~= "" and not outboundTag then
+					error("Unresolved JSON Shunt rule target")
+				end
 				if outboundTag and e.remarks then
 					if outboundTag == "default" then
 						outboundTag = default_outboundTag
