@@ -1,0 +1,23 @@
+#!/bin/sh /etc/rc.common
+# Independent of PassWall2's start/stop cycle. Only explicit disable disarms.
+START=18
+USE_PROCD=1
+
+service_triggers() {
+	procd_add_reload_trigger passwall2 firewall
+}
+
+reload_service() {
+	/usr/libexec/passwall2-guard || {
+		logger -t passwall2-guard "Kill switch update failed. Check nftables and the configured devices and endpoints."
+		return 1
+	}
+}
+
+start_service() {
+	reload_service
+}
+
+status_service() {
+	nft list table inet pw2_guard
+}

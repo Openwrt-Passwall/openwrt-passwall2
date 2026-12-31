@@ -282,6 +282,55 @@ function o.cfgvalue(self, section)
 		api.url("flush_set") .. "?redirect=1&reload=1", set_title)
 end
 
+if api.fs.access("/usr/sbin/nft") or api.fs.access("/sbin/nft") then
+	s:tab("guard", translate("Kill Switch"))
+	local enabled = s:taboption("guard", Flag, "kill_switch", translate("Strict Kill Switch"),
+		translate("Blocks all routed forwarding, including other VLANs and direct rules. Router traffic is limited to trusted LAN devices, loopback, DHCP, IPv6 neighbor discovery and listed transports. Direct DNS and router updates may stop. Configure from a trusted LAN with local recovery access. Disable flow offloading before use. Protection stays active when PassWall2 stops."))
+	enabled.default = "0"
+	enabled.rmempty = false
+	function enabled.validate(self, value)
+		if value == "1" then
+			for _, key in ipairs({"flow_offloading", "flow_offloading_hw"}) do
+				if api.uci:get("firewall", "@defaults[0]", key) == "1" then
+					return nil, translate("Disable software and hardware flow offloading and restart the firewall first.")
+				end
+			end
+		end
+		return value
+	end
+
+	local lan = s:taboption("guard", DynamicList, "guard_lan", translate("Trusted LAN devices"),
+		translate("Use exact Linux device names, such as br-lan. Include your management LAN. Never include a WAN device."))
+	lan:depends("kill_switch", "1")
+	lan.rmempty = false
+	lan.placeholder = "br-lan"
+	function lan.validate(self, values)
+		for _, dev in ipairs(values) do
+			if #dev > 15 or not dev:match("^[%w_.-]+$") or dev == "." or dev == ".." or dev == "lo" or not api.fs.access("/sys/class/net/" .. dev) then
+				return nil, translate("Select an existing LAN device.")
+			end
+		end
+		return values
+	end
+
+	local endpoints = s:taboption("guard", DynamicList, "guard_endpoint", translate("Allowed router transports"),
+		translate("One protocol/IP/port per line. Use numeric node addresses and retain TLS server names. All router processes can reach these destinations. An empty list blocks every external transport."))
+	endpoints:depends("kill_switch", "1")
+	endpoints.placeholder = "tcp/192.0.2.1/443"
+	function endpoints.validate(self, values)
+		for _, entry in ipairs(values or {}) do
+			local proto, addr, port = entry:match("^(%a+)/([%x:.]+)/([1-9]%d*)$")
+			if (proto ~= "tcp" and proto ~= "udp") or not (datatypes.ip4addr(addr) or datatypes.ip6addr(addr)) or tonumber(port) > 65535 then
+				return nil, translate("Expected tcp/IP/port or udp/IP/port with a numeric address.")
+			end
+		end
+		return values
+	end
+
+	local status = s:taboption("guard", DummyValue, "_guard_status", translate("Kernel rules at page load"))
+	status.value = api.sys.call("nft list table inet pw2_guard >/dev/null 2>&1") == 0 and translate("Installed") or translate("Not installed")
+end
+
 s:tab("log", translate("Log"))
 o = s:taboption("log", Flag, "log_node", translate("Enable Node Log"))
 o.default = "1"
