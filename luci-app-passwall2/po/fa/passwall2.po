@@ -853,6 +853,9 @@ msgstr "پورت کنسول"
 msgid "In the browser input routing IP plus port access, such as:192.168.1.1:1188"
 msgstr "در مرورگر IP مسیریابی به همراه پورت را وارد کنید، مانند: 192.168.1.1:1188"
 
+msgid "HAProxy configuration generation failed."
+msgstr "ایجاد پیکربندی HAProxy ناموفق بود."
+
 msgid "Haproxy Port"
 msgstr "پورت Haproxy"
 

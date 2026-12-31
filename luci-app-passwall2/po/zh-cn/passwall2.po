@@ -845,6 +845,9 @@ msgstr "控制台端口"
 msgid "In the browser input routing IP plus port access, such as:192.168.1.1:1188"
 msgstr "在浏览器输入路由IP加端口访问，如：192.168.1.1:1188"
 
+msgid "HAProxy configuration generation failed."
+msgstr "HAProxy 配置生成失败。"
+
 msgid "Haproxy Port"
 msgstr "负载均衡端口"
 
