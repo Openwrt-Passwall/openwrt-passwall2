@@ -28,7 +28,11 @@ local api = {
 	get_socks_port_by_cache=function(k)return cache[k] end,
 	set_socks_port_to_cache=function(k,v)cache[k]=v end,
 	get_new_port=function()return 31002 end,
-	trim=function(x)return x:match("^%s*(.-)%s*$")end,
+	-- Upstream checks optional DNS rule constraints with api.trim(nil).
+	trim=function(x)
+		if type(x) ~= "string" then return "" end
+		return x:match("^%s*(.-)%s*$")
+	end,
 	datatypes={hostname=function()return false end},is_ipv6=function()return false end,
 	cleanEmptyTables=function(t)if next(t) then return t end end,
 	cacheFileCompareToLogic=function()return true end
@@ -69,6 +73,9 @@ assert(generate(true).routing.rules[1].outboundTag=="blackhole")
 node.json_routing="only"
 assert(#generate(false).routing.rules==5)
 assert(#commands==2)
+-- A policy profile must not change the matching of independent Shunts.
+local ordinary=json.decode(gen_config({flag="test",node="policy",local_socks_address="127.0.0.1",local_socks_port="31001"}))
+assert(#ordinary.routing.rules==1 and ordinary.routing.rules[1].outboundTag=="direct")
 template.deny="missing"
 rejects(generate,false)
 template.deny="_blackhole"

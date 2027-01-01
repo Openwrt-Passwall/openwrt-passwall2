@@ -1,6 +1,6 @@
 #
 # Copyright (c) 2022-2023 SMALLPROGRAM <https://github.com/smallprogram>
-# Description: Auto compile
+# Description: Auto compile with smallprogram/gh-action-sdk
 #
 name: "Auto compile with openwrt sdk"
 on:
@@ -11,12 +11,15 @@ on:
         description: 'SSH connection to Actions'
         required: false
         default: 'false'
+
 env:
   TZ: Asia/Shanghai
   passwall2: ${{ github.repository }}
   packages: Openwrt-Passwall/openwrt-passwall-packages
   package_names: "chinadns-ng geoview tcping shadowsocks-rust shadowsocksr-libev simple-obfs sing-box v2ray-geodata v2ray-plugin xray-core"
   package_release: "chinadns-ng geoview tcping shadowsocks-rust shadowsocksr-libev simple-obfs sing-box v2ray-geoip v2ray-geosite v2ray-plugin xray-core"
+  passwall2_packages: "luci-app-passwall2"
+  sdk_suffix: "-openwrt-25.12"
 
 permissions:
   contents: write
@@ -32,7 +35,7 @@ jobs:
       prerelease: ${{ steps.check_version.outputs.prerelease }}
     steps:
       - name: Checkout
-        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # main
+        uses: actions/checkout@main
         with:
           fetch-depth: 0
           ref: ${{ github.ref_name }}
@@ -49,7 +52,7 @@ jobs:
           prerelease=$([ "${{ github.ref_name }}" == "main" ] && echo false || echo true)
           echo "prerelease=${prerelease}" >> $GITHUB_OUTPUT
 
-          remote_latest_version=$(wget -qO- -t1 -T2 ${{env.url_tags}} | jq -r '.tag_name')
+          remote_latest_version=$(curl --http1.1 --retry 3 --retry-delay 2 -fsSL "${{ env.url_tags }}" | jq -r '.tag_name' || true)
 
           if [ -z "$remote_latest_version" ] || [ "$remote_latest_version" = "null" ]; then
             echo "Failed to fetch remote tags"
@@ -68,173 +71,90 @@ jobs:
         if: steps.check_version.outputs.has_update == 'true'
         run: |
           echo "## :mega:Update content" >> release.txt
-          echo "![](https://img.shields.io/github/downloads/${{ env.passwall2 }}/${{steps.check_version.outputs.latest_version}}/total?style=flat-square)" >> release.txt
+          echo "![](https://img.shields.io/github/downloads/${{ env.passwall2 }}/${{ steps.check_version.outputs.latest_version }}/total?style=flat-square)" >> release.txt
           echo "### Passwall2 Info" >> release.txt
-          echo "**:minidisc: Passwall2 Version: ${{steps.check_version.outputs.latest_version}}**" >> release.txt
+          echo "**:minidisc: Passwall2 Version: ${{ steps.check_version.outputs.latest_version }}**" >> release.txt
           touch release.txt
 
       - name: Generate new tag & release
         if: steps.check_version.outputs.has_update == 'true'
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        uses: softprops/action-gh-release@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tag_name: ${{steps.check_version.outputs.latest_version}}
+          tag_name: ${{ steps.check_version.outputs.latest_version }}
           target_commitish: ${{ github.ref_name }}
-          prerelease: ${{steps.check_version.outputs.prerelease}}
+          prerelease: ${{ steps.check_version.outputs.prerelease }}
           body_path: release.txt
 
-
   job_build_passwall2:
-    name: Build passwall2
+    name: Build passwall2 (${{ matrix.pkg_format }})
     needs: job_check
     if: needs.job_check.outputs.has_update == 'true'
     runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
+      matrix:
+        pkg_format: [apk, ipk]
     steps:
-      - name: Install packages
+      - name: Checkout passwall2
+        uses: actions/checkout@main
+        with:
+          ref: ${{ github.ref_name }}
+          path: feed_passwall2
+
+      - name: Prepare artifact directories
         run: |
-          sudo -E rm -rf /usr/share/dotnet /etc/mysql /etc/php /usr/local/lib/android
-          echo "Install packages"
-          sudo -E apt-get -qq update
-          sudo -E apt-get -qq install ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
-            bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib \
-            g++-multilib git gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev \
-            libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev \
-            libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs msmtp nano \
-            ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils \
-            python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs \
-            upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
-          sudo -E apt-get -qq autoremove --purge
-          sudo -E apt-get -qq clean
+          mkdir -p "${{ github.workspace }}/artifacts"
+          mkdir -p "${{ github.workspace }}/upload"
 
-      - name: Initialization environment
+      - name: Compile passwall2 [${{ matrix.pkg_format }}]
+        uses: smallprogram/gh-action-sdk@main
+        env:
+          ARCH: x86-64${{ env.sdk_suffix }}
+          FEEDNAME: passwall2
+          FEED_DIR: ${{ github.workspace }}/feed_passwall2
+          EXTRA_FEEDS: "src-git|passwall_packages|https://github.com/${{ env.packages }}.git;main"
+          PACKAGES: ${{ env.passwall2_packages }}
+          ARTIFACTS_DIR: ${{ github.workspace }}/artifacts
+          NO_REFRESH_CHECK: 1
+          NO_SHFMT_CHECK: 1
+          PRE_BUILD_SCRIPT: |
+            if [ "${{ matrix.pkg_format }}" = "ipk" ]; then
+              if [ -f .config ]; then
+                sed -i 's/^CONFIG_USE_APK=y/# CONFIG_USE_APK is not set/' .config
+              fi
+              config_apk_line=$(grep -n "USE_APK" Config-build.in | awk -F ':' '{print $1}' || true)
+              if [ -n "$config_apk_line" ] && sed -n "$((config_apk_line + 2))p" Config-build.in | grep -q "default y"; then
+                sed -i "$((config_apk_line + 2))s/y/n/" Config-build.in
+              fi
+            fi
+
+            {
+              echo "CONFIG_LUCI_LANG_fa=y"
+              echo "CONFIG_LUCI_LANG_ru=y"
+              echo "CONFIG_LUCI_LANG_zh_Hans=y"
+              echo "CONFIG_LUCI_LANG_zh_Hant=y"
+            } >> .config
+
+      - name: Collect passwall2 [${{ matrix.pkg_format }}]
+        id: collect
         run: |
-          base_url="https://downloads.openwrt.org/snapshots/targets/x86/64"
-          # The SDK file name (e.g. gcc version) changes over time, so look it up in sha256sums
-          file_name=$(curl -fsSL "$base_url/sha256sums" | awk '{print $2}' | sed 's/^\*//' | grep -E '^openwrt-sdk-.*\.tar\.(zst|xz)$' | head -n1)
-          [ -n "$file_name" ] || { echo "SDK not found in $base_url"; exit 1; }
-          echo "Using SDK: $base_url/$file_name"
-          wget "$base_url/$file_name"
-          mkdir sdk
-          if [[ $file_name == *.tar.xz ]]; then
-            tar -xJf $file_name -C ./sdk --strip-components=1
-          elif [[ $file_name == *.tar.zst ]]; then
-            tar --zstd -x -f $file_name -C ./sdk --strip-components=1
-          else
-            echo "Unsupported file format: $file_name"
-            exit 1
-          fi
-          cd sdk
-
-          # Update feeds to github source
-          sed -i \
-              -e 's|git\.openwrt\.org/feed|github.com/openwrt|g' \
-              -e 's|git\.openwrt\.org/project|github.com/openwrt|g' \
-              -e 's|git\.openwrt\.org/openwrt|github.com/openwrt|g' \
-              "feeds.conf.default"
-
-          cat > feeds.tmp <<'EOF'
-          src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git;main
-          src-git passwall2 https://github.com/${{ env.passwall2 }}.git;${{ github.ref_name }}
-          EOF
-          cat feeds.conf.default >> feeds.tmp
-          mv feeds.tmp feeds.conf.default
-
-          
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
-
-          #--------------------------------------begin_patches------------------------------------------
-          echo "Start applying the patch"
-
-          rm -rf temp_resp
-          git clone -b master --single-branch https://github.com/openwrt/packages.git temp_resp
-          echo "update golang version"
-          rm -rf feeds/packages/lang/golang
-          cp -r temp_resp/lang/golang feeds/packages/lang
-          echo "update rust version"
-          rm -rf feeds/packages/lang/rust
-          cp -r temp_resp/lang/rust feeds/packages/lang
-          rm -rf temp_resp
-
-          git clone -b main --single-branch https://github.com/openwrt/openwrt.git temp_resp
-          cp -f temp_resp/scripts/patch-kernel.sh scripts/
-          rm -rf temp_resp
-
-          echo "fixed rust host build error"
-          sed -i 's/--set=llvm\.download-ci-llvm=true/--set=llvm.download-ci-llvm=false/' feeds/packages/lang/rust/Makefile
-          grep -q -- '--ci false \\' feeds/packages/lang/rust/Makefile || sed -i '/x\.py \\/a \        --ci false \\' feeds/packages/lang/rust/Makefile
-
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
-
-          echo "Patch application completed"
-          #--------------------------------------end_patches--------------------------------------------
-
-      - name: config
-        id: config
-        run: |
-          cd sdk
-          echo "CONFIG_ALL_NONSHARED=n" > .config
-          echo "CONFIG_ALL_KMODS=n" >> .config
-          echo "CONFIG_ALL=n" >> .config
-          echo "CONFIG_AUTOREMOVE=n" >> .config
-          echo "CONFIG_LUCI_LANG_fa=y" >> .config
-          echo "CONFIG_LUCI_LANG_ru=y" >> .config
-          echo "CONFIG_LUCI_LANG_zh_Hans=y" >> .config
-          echo "CONFIG_LUCI_LANG_zh_Hant=y" >> .config
-          echo "CONFIG_PACKAGE_luci-app-passwall2=m" >> .config
-
-      - name: Compile passwall2 [apk]
-        id: compile_apk
-        run: |
-          cd sdk
-          make defconfig
-          echo "make package/luci-app-passwall2/{clean,compile} -j$(nproc)"
-          make package/luci-app-passwall2/{clean,compile} -j$(nproc) V=s || make package/luci-app-passwall2/{clean,compile} -j1 V=s
-          mkdir -p upload
-          mv bin/packages/*/passwall2/luci-* upload/
-          make clean
-          cd upload
+          find "${{ github.workspace }}/artifacts/bin/packages" \
+            -path "*/passwall2/*" -type f -name "luci-*.${{ matrix.pkg_format }}" \
+            -exec cp {} "${{ github.workspace }}/upload/" \;
+          ls -la "${{ github.workspace }}/upload/"
+          [ -n "$(ls -A "${{ github.workspace }}/upload")" ] || { echo "No luci-*.${{ matrix.pkg_format }} found"; exit 1; }
           echo "status=success" >> $GITHUB_OUTPUT
-          echo "FIRMWARE=$PWD" >> $GITHUB_ENV
 
-      - name: Upload passwall2 [apk] to release
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
-        if: steps.compile_apk.outputs.status == 'success'
+      - name: Upload passwall2 [${{ matrix.pkg_format }}] to release
+        uses: softprops/action-gh-release@v3
+        if: steps.collect.outputs.status == 'success'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tag_name: ${{needs.job_check.outputs.passwall2_version}}
-          files: ${{ env.FIRMWARE }}/*
-
-      - name: Compile passwall2 [ipk]
-        id: compile_ipk
-        run: |
-          cd sdk
-          config_apk_line=$(grep -n "USE_APK" Config-build.in | awk -F ':' '{print $1}')
-          [ -n "$config_apk_line" ] && sed -n $(expr ${config_apk_line} + 2)p Config-build.in | grep "default y" >/dev/null ; [ $? == 0 ] && sed -i "$(expr ${config_apk_line} + 2)s/y/n/" Config-build.in
-          make defconfig
-          echo "make package/luci-app-passwall2/{clean,compile} -j$(nproc)"
-          make package/luci-app-passwall2/{clean,compile} -j$(nproc) V=s || make package/luci-app-passwall2/{clean,compile} -j1 V=s
-          mkdir -p upload
-          mv bin/packages/*/passwall2/luci-* upload/
-          make clean
-          cd upload
-          echo "status=success" >> $GITHUB_OUTPUT
-          echo "FIRMWARE=$PWD" >> $GITHUB_ENV
-
-      - name: Upload passwall2 [ipk] to release
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
-        if: steps.compile_ipk.outputs.status == 'success'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{needs.job_check.outputs.passwall2_version}}
-          files: ${{ env.FIRMWARE }}/*
-
+          tag_name: ${{ needs.job_check.outputs.passwall2_version }}
+          files: ${{ github.workspace }}/upload/*
 
   job_trigger_packages_cache:
     name: Trigger packages cache workflow
@@ -250,312 +170,179 @@ jobs:
             --repo "${{ env.packages }}" \
             --ref main
 
-
   job_auto_compile:
+    name: build (${{ matrix.target.platform }} / ${{ matrix.pkg_format }})
     if: ${{ needs.job_check.outputs.has_update == 'true' && needs.job_check.outputs.prerelease == 'false' }}
     needs: job_check
     runs-on: ubuntu-26.04
-    name: build (${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix:
-        include:
+        pkg_format: [apk, ipk]
+        target:
           - platform: x86_64
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/x86/64/
-
+            sdk_arch: x86-64
           - platform: aarch64_generic
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/rockchip/armv8/
-
+            sdk_arch: rockchip-armv8
           - platform: aarch64_cortex-a53
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/mediatek/filogic/
-
+            sdk_arch: mediatek-filogic
           - platform: aarch64_cortex-a72
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/mvebu/cortexa72/
-
+            sdk_arch: mvebu-cortexa72
           - platform: arm_cortex-a7
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/mediatek/mt7629/
-
+            sdk_arch: mediatek-mt7629
           - platform: arm_cortex-a7_neon-vfpv4
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/ipq40xx/generic/
-
+            sdk_arch: ipq40xx-generic
           - platform: arm_cortex-a8_vfpv3
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/sunxi/cortexa8/
-
+            sdk_arch: sunxi-cortexa8
           - platform: arm_cortex-a9
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/bcm53xx/generic/
-
+            sdk_arch: bcm53xx-generic
           - platform: arm_cortex-a15_neon-vfpv4
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/ipq806x/generic/
-
+            sdk_arch: ipq806x-generic
           - platform: mips_24kc
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/ath79/generic/
-
+            sdk_arch: ath79-generic
           - platform: mips_mips32
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/bmips/bcm6318/
-
+            sdk_arch: bmips-bcm6318
           - platform: mipsel_24kc
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/ramips/mt7621/
-
+            sdk_arch: ramips-mt7621
           - platform: mipsel_mips32
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/bcm47xx/generic/
+            sdk_arch: bcm47xx-generic
     steps:
-      - name: Initialization environment
-        run: |
-          sudo -E rm -rf /usr/share/dotnet /etc/mysql /etc/php /usr/local/lib/android
-          echo "Install packages"
-          sudo -E apt-get -qq update
-          sudo -E apt-get -qq install ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
-            bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib \
-            g++-multilib git gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev \
-            libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev \
-            libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs msmtp nano \
-            ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils \
-            python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs \
-            upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
-          sudo -E apt-get -qq autoremove --purge
-          sudo -E apt-get -qq clean
-
-      - name: sdk download
-        run: |
-          base_url="${{ matrix.url_sdk }}"
-          base_url="${base_url%/}"
-          # The SDK file name (e.g. gcc version) changes over time, so look it up in sha256sums
-          file_name=$(curl -fsSL "$base_url/sha256sums" | awk '{print $2}' | sed 's/^\*//' | grep -E '^openwrt-sdk-.*\.tar\.(zst|xz)$' | head -n1)
-          [ -n "$file_name" ] || { echo "SDK not found in $base_url"; exit 1; }
-          echo "Using SDK: $base_url/$file_name"
-          wget "$base_url/$file_name"
-          mkdir sdk
-          if [[ $file_name == *.tar.xz ]]; then
-            tar -xJf $file_name -C ./sdk --strip-components=1
-          elif [[ $file_name == *.tar.zst ]]; then
-            tar --zstd -x -f $file_name -C ./sdk --strip-components=1
-          else
-            echo "Unsupported file format: $file_name"
-            exit 1
-          fi
-          cd sdk
+      - name: Checkout passwall-packages
+        uses: actions/checkout@main
+        with:
+          repository: ${{ env.packages }}
+          ref: main
+          path: feed_packages
 
       - name: SSH connection to Actions
-        uses: mxschmitt/action-tmate@28f608baaa037465aa887c21a7924e9e6b66a9e0 # v3.13
-        if: (github.event.inputs.ssh == 'true' && github.event.inputs.ssh  != 'false') || contains(github.event.action, 'ssh')
+        uses: mxschmitt/action-tmate@v3
+        if: (github.event.inputs.ssh == 'true' && github.event.inputs.ssh != 'false') || contains(github.event.action, 'ssh')
 
-      - name: feeds
+      - name: Prepare artifact directories
         run: |
-          cd sdk
+          mkdir -p "${{ github.workspace }}/artifacts"
+          mkdir -p "${{ github.workspace }}/upload"
 
-          # Update feeds to github source
-          sed -i \
-              -e 's|git\.openwrt\.org/feed|github.com/openwrt|g' \
-              -e 's|git\.openwrt\.org/project|github.com/openwrt|g' \
-              -e 's|git\.openwrt\.org/openwrt|github.com/openwrt|g' \
-              "feeds.conf.default"
+      - name: Compile packages [${{ matrix.pkg_format }}]
+        uses: smallprogram/gh-action-sdk@main
+        env:
+          ARCH: ${{ matrix.target.sdk_arch }}${{ env.sdk_suffix }}
+          FEEDNAME: passwall_packages
+          FEED_DIR: ${{ github.workspace }}/feed_packages
+          PACKAGES: ${{ env.package_names }}
+          ARTIFACTS_DIR: ${{ github.workspace }}/artifacts
+          NO_REFRESH_CHECK: 1
+          NO_SHFMT_CHECK: 1
+          PRE_BUILD_SCRIPT: |
+            echo "Start applying the patch"
 
-          cat > feeds.tmp <<'EOF'
-          src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git;main
-          src-git passwall2 https://github.com/${{ env.passwall2 }}.git;${{ github.ref_name }}
-          EOF
-          cat feeds.conf.default >> feeds.tmp
-          mv feeds.tmp feeds.conf.default
-
-
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
-
-
-          #--------------------------------------begin_patches------------------------------------------
-          echo "Start applying the patch"
-
-
-          rm -rf temp_resp
-          git clone -b master --single-branch https://github.com/openwrt/packages.git temp_resp
-          echo "update golang version"
-          rm -rf feeds/packages/lang/golang
-          cp -r temp_resp/lang/golang feeds/packages/lang
-          echo "update rust version"
-          rm -rf feeds/packages/lang/rust
-          cp -r temp_resp/lang/rust feeds/packages/lang
-          rm -rf temp_resp
-
-          git clone -b main --single-branch https://github.com/openwrt/openwrt.git temp_resp
-          cp -f temp_resp/scripts/patch-kernel.sh scripts/
-          rm -rf temp_resp
-
-          echo "fixed rust host build error"
-          sed -i 's/--set=llvm\.download-ci-llvm=true/--set=llvm.download-ci-llvm=false/' feeds/packages/lang/rust/Makefile
-          grep -q -- '--ci false \\' feeds/packages/lang/rust/Makefile || sed -i '/x\.py \\/a \        --ci false \\' feeds/packages/lang/rust/Makefile
-
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
-
-          echo "Patch application completed"
-          #--------------------------------------end_patches--------------------------------------------
-
-      - name: config
-        id: config
-        run: |
-          cd sdk
-          echo "CONFIG_ALL_NONSHARED=n" > .config
-          echo "CONFIG_ALL_KMODS=n" >> .config
-          echo "CONFIG_ALL=n" >> .config
-          echo "CONFIG_AUTOREMOVE=n" >> .config
-          echo "CONFIG_SIGNED_PACKAGES=n" >> .config
-          echo "CONFIG_PACKAGE_luci-app-passwall2=y" >> .config
-          echo "CONFIG_PACKAGE_luci-app-passwall2_Basic_Core_All=y" >> .config
-          echo "CONFIG_PACKAGE_luci-app-passwall2_Iptables_Transparent_Proxy=y" >> .config
-          echo "CONFIG_PACKAGE_luci-app-passwall2_Nftables_Transparent_Proxy=y" >> .config
-          echo "CONFIG_PACKAGE_luci-app-passwall2_INCLUDE_Haproxy=y" >> .config
-          echo "CONFIG_PACKAGE_luci-app-passwall2_INCLUDE_Shadowsocks_Rust_Client=y" >> .config
-          echo "CONFIG_PACKAGE_luci-app-passwall2_INCLUDE_Shadowsocks_Rust_Server=y" >> .config
-          echo "CONFIG_PACKAGE_luci-app-passwall2_INCLUDE_ShadowsocksR_Libev_Client=y" >> .config
-          echo "CONFIG_PACKAGE_luci-app-passwall2_INCLUDE_ShadowsocksR_Libev_Server=y" >> .config
-          echo "CONFIG_PACKAGE_luci-app-passwall2_INCLUDE_Simple_Obfs=y" >> .config
-          echo "CONFIG_PACKAGE_luci-app-passwall2_INCLUDE_V2ray_Plugin=y" >> .config
-          make defconfig
-
-      - name: apk compile
-        id: compile_apk
-        run: |
-          cd sdk
-          for package in ${{ env.package_names }}; do
-              if [ -d "feeds/passwall_packages/$package" ]; then
-                  echo "-----------begin compile $package ---------------"
-                  sleep 10s
-                  make package/$package/compile -j$(nproc) V=s || make package/$package/compile -j1 V=s
-                  echo "-----------compiled $package ---------------"
-                  echo ""
+            if [ "${{ matrix.pkg_format }}" = "ipk" ]; then
+              if [ -f .config ]; then
+                sed -i 's/^CONFIG_USE_APK=y/# CONFIG_USE_APK is not set/' .config
               fi
-          done
+              config_apk_line=$(grep -n "USE_APK" Config-build.in | awk -F ':' '{print $1}' || true)
+              if [ -n "$config_apk_line" ] && sed -n "$((config_apk_line + 2))p" Config-build.in | grep -q "default y"; then
+                sed -i "$((config_apk_line + 2))s/y/n/" Config-build.in
+              fi
+            fi
 
-          echo "status=success" >> $GITHUB_OUTPUT
+            rm -rf temp_resp
+            git clone --depth 1 -b master --single-branch https://github.com/openwrt/packages.git temp_resp
+            echo "update golang version"
+            rm -rf feeds/packages/lang/golang
+            cp -r temp_resp/lang/golang feeds/packages/lang
 
-      - name: apk files
-        id: organize_apk
-        if: steps.compile_apk.outputs.status == 'success'
+            # echo "update rust version"
+            # rm -rf feeds/packages/lang/rust
+            # cp -r temp_resp/lang/rust feeds/packages/lang
+
+            rm -rf temp_resp
+
+            git clone --depth 1 -b main --single-branch https://github.com/openwrt/openwrt.git temp_resp
+            cp -f temp_resp/scripts/patch-kernel.sh scripts/
+            rm -rf temp_resp
+
+            # echo "fixed rust host build error"
+            # sed -i 's/--set=llvm\.download-ci-llvm=true/--set=llvm.download-ci-llvm=false/' feeds/packages/lang/rust/Makefile
+            # grep -q -- '--ci false \\' feeds/packages/lang/rust/Makefile || sed -i '/x\.py \\/a \        --ci false \\' feeds/packages/lang/rust/Makefile
+
+            ./scripts/feeds update -i
+            ./scripts/feeds install -a
+
+            echo "Patch application completed"
+
+      - name: Organize ${{ matrix.pkg_format }} files
+        id: organize
         run: |
-          cd sdk
           mkdir -p tmp_upload
-          shopt -s nullglob 
-          for src_dir in bin/packages/*/{packages,passwall_packages}; do
-              [[ -d "$src_dir" ]] || continue
+          shopt -s nullglob
+          for src_dir in "${{ github.workspace }}"/artifacts/bin/packages/*/{packages,passwall_packages}; do
+            [[ -d "$src_dir" ]] || continue
+            echo "Scanning: $src_dir"
 
-              echo "Scanning: $src_dir"
-
-              for prefix in ${{ env.package_release }}; do
-                  for file in "$src_dir"/"$prefix"*; do
-                      [[ -f "$file" ]] || continue
-
-                      filename=$(basename "$file")
-                      echo "  Found: $filename"
-                      cp -r "$file" "tmp_upload/"
-                  done
+            for prefix in ${{ env.package_release }}; do
+              for file in "$src_dir"/"$prefix"*.${{ matrix.pkg_format }}; do
+                [[ -f "$file" ]] || continue
+                filename=$(basename "$file")
+                echo "  Found: $filename"
+                cp -r "$file" "tmp_upload/"
               done
+            done
           done
 
-          mkdir -p upload
-          zip -jr upload/packages_apk_${{ matrix.platform }}.zip tmp_upload/*
-
-          echo "FIRMWARE=$PWD" >> $GITHUB_ENV
+          ls -la tmp_upload/
+          [ -n "$(ls -A tmp_upload)" ] || { echo "No *.${{ matrix.pkg_format }} files collected"; exit 1; }
+          zip -jr "${{ github.workspace }}/upload/packages_${{ matrix.pkg_format }}_${{ matrix.target.platform }}.zip" tmp_upload/*
           echo "status=success" >> $GITHUB_OUTPUT
 
-      - name: apk release
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
-        if: steps.organize_apk.outputs.status == 'success'
+      - name: Upload ${{ matrix.pkg_format }} release
+        uses: softprops/action-gh-release@v3
+        if: steps.organize.outputs.status == 'success'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tag_name: ${{needs.job_check.outputs.passwall2_version}}
-          files: ${{ env.FIRMWARE }}/upload/*
+          tag_name: ${{ needs.job_check.outputs.passwall2_version }}
+          files: ${{ github.workspace }}/upload/*
 
-      - name: ipk compile
-        id: compile_ipk
-        if: steps.organize_apk.outputs.status == 'success'
-        run: |
-          cd sdk
-          rm -rf bin tmp tmp_upload
-          config_apk_line=$(grep -n "USE_APK" Config-build.in | awk -F ':' '{print $1}')
-          [ -n "$config_apk_line" ] && sed -n $(expr ${config_apk_line} + 2)p Config-build.in | grep "default y" >/dev/null ; [ $? == 0 ] && sed -i "$(expr ${config_apk_line} + 2)s/y/n/" Config-build.in
-          make defconfig
-          for package in ${{ env.package_names }}; do
-              if [ -d "feeds/passwall_packages/$package" ]; then
-                  echo "-----------begin compile $package ---------------"
-                  sleep 10s
-                  make package/$package/compile -j$(nproc) V=s || make package/$package/compile -j1 V=s
-                  echo "-----------compiled $package ---------------"
-                  echo ""
-              fi
-          done
-
-          echo "status=success" >> $GITHUB_OUTPUT
-
-      - name: ipk files
-        id: organize_ipk
-        if: steps.compile_ipk.outputs.status == 'success'
-        run: |
-          cd sdk
-          mkdir -p tmp_upload
-          shopt -s nullglob 
-          for src_dir in bin/packages/*/{packages,passwall_packages}; do
-              [[ -d "$src_dir" ]] || continue
-
-              echo "Scanning: $src_dir"
-
-              for prefix in ${{ env.package_release }}; do
-                  for file in "$src_dir"/"$prefix"*; do
-                      [[ -f "$file" ]] || continue
-
-                      filename=$(basename "$file")
-                      echo "  Found: $filename"
-                      cp -r "$file" "tmp_upload/"
-                  done
-              done
-          done
-
-          mkdir -p upload
-          zip -jr upload/packages_ipk_${{ matrix.platform }}.zip tmp_upload/*
-
-          echo "FIRMWARE=$PWD" >> $GITHUB_ENV
-          echo "status=success" >> $GITHUB_OUTPUT
-
-      - name: ipk release
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
-        if: steps.organize_ipk.outputs.status == 'success'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  job_update_release_info:
+    name: Update release info
+    needs: [job_check, job_auto_compile]
+    if: ${{ always() && needs.job_check.result == 'success' && needs.job_check.outputs.has_update == 'true' && needs.job_check.outputs.prerelease == 'false' && !cancelled() }}
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout passwall-packages
+        uses: actions/checkout@main
         with:
-          tag_name: ${{needs.job_check.outputs.passwall2_version}}
-          files: ${{ env.FIRMWARE }}/upload/*
+          repository: ${{ env.packages }}
+          ref: main
+          path: feed_packages
 
       - name: Generate release info
-        id: release_info
-        if: steps.compile_ipk.outputs.status == 'success'
         run: |
-          cd sdk
           echo "## :mega:Update content" >> release.txt
-          echo "![](https://img.shields.io/github/downloads/${{ env.passwall2 }}/${{needs.job_check.outputs.passwall2_version}}/total?style=flat-square)" >> release.txt
+          echo "![](https://img.shields.io/github/downloads/${{ env.passwall2 }}/${{ needs.job_check.outputs.passwall2_version }}/total?style=flat-square)" >> release.txt
           echo "### Passwall2 Info" >> release.txt
-          echo "**:minidisc: Passwall2 Version: ${{needs.job_check.outputs.passwall2_version}}**" >> release.txt
+          echo "**:minidisc: Passwall2 Version: ${{ needs.job_check.outputs.passwall2_version }}**" >> release.txt
 
           echo "### Packages Version" >> release.txt
           echo "**package name**|**package version**" >> release.txt
           echo "-|-" >> release.txt
 
-          pkgs=$(ls feeds/passwall_packages -I v2ray-geodata | grep -E "$(echo "${{ env.package_names }}" | sed 's/ /|/g')")
+          pkgs=$(ls feed_packages -I v2ray-geodata | grep -E "$(echo "${{ env.package_names }}" | sed 's/ /|/g')")
           for pkg in $pkgs; do
-            version=$(awk -F ':=' '/PKG_VERSION:=/{print $2}' feeds/passwall_packages/$pkg/Makefile | sed 's/\r//g')
-            [ -z "${version}" ] && version=$(awk -F ':=' '/PKG_SOURCE_DATE:=/{print $2}' feeds/passwall_packages/$pkg/Makefile | sed 's/\r//g')
+            version=$(awk -F ':=' '/PKG_VERSION:=/{print $2}' feed_packages/$pkg/Makefile | sed 's/\r//g')
+            [ -z "${version}" ] && version=$(awk -F ':=' '/PKG_SOURCE_DATE:=/{print $2}' feed_packages/$pkg/Makefile | sed 's/\r//g')
             echo "**:ice_cube: $pkg**|**${version}**" >> release.txt
           done
-          echo "**:ice_cube: v2ray-geoip**|**$(awk -F ':=' '/GEOIP_VER:=/{print $2}' feeds/passwall_packages/v2ray-geodata/Makefile)**" >> release.txt
-          echo "**:ice_cube: v2ray-geosite**|**$(awk -F ':=' '/GEOSITE_VER:=/{print $2}' feeds/passwall_packages/v2ray-geodata/Makefile)**" >> release.txt
+          echo "**:ice_cube: v2ray-geoip**|**$(awk -F ':=' '/GEOIP_VER:=/{print $2}' feed_packages/v2ray-geodata/Makefile)**" >> release.txt
+          echo "**:ice_cube: v2ray-geosite**|**$(awk -F ':=' '/GEOSITE_VER:=/{print $2}' feed_packages/v2ray-geodata/Makefile)**" >> release.txt
 
           touch release.txt
-          echo "status=success" >> $GITHUB_OUTPUT
 
       - name: Update release info
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
-        if: steps.release_info.outputs.status == 'success'
+        uses: softprops/action-gh-release@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tag_name: ${{needs.job_check.outputs.passwall2_version}}
-          body_path: ${{ env.FIRMWARE }}/release.txt
+          tag_name: ${{ needs.job_check.outputs.passwall2_version }}
+          body_path: release.txt
