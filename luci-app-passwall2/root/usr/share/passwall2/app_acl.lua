@@ -9,6 +9,7 @@ local log = api.log
 local uci, uci_get, uci_set, uci_del, uci_foreach, uci_save = api.uci, api.uci_get_c, api.uci_set_c, api.uci_del_c, api.uci_foreach_c, api.uci_save_c
 
 local VAR = {} -- Set VAR
+local SOURCE_LIST = {}
 local D = {} -- Default Global Access Control
 local L = {
 	acl = {},
@@ -21,6 +22,40 @@ function add_args(t, k, v)
 	table.insert(t, k .. "=" .. '"' .. v .. '"')
 end
 
+-- Allocate listeners only when a core will actually be started. A shared
+-- global node may be enabled by more than one ACL, but must be queued once.
+local function schedule_node(flag, n)
+	if n.redir_port then return end
+	n.redir_port = assert(api.get_new_port(), "Unable to allocate redirect port for " .. flag)
+	n.dns_port = assert(api.get_new_port(), "Unable to allocate DNS port for " .. flag)
+	n.enabled = "1"
+	L.node_order[#L.node_order + 1] = flag
+end
+
+-- An omitted source list intentionally matches all clients. A malformed
+-- configured list must never expand to that wildcard.
+local function compile_sources(sources, flag)
+	if sources == nil or sources == "" then return "any" end
+	if type(sources) == "string" then sources = {sources} end
+	assert(type(sources) == "table", "Invalid ACL source list for " .. flag)
+	if next(sources) == nil then return "any" end
+	local result = {}
+	for _, value in ipairs(sources) do
+		assert(type(value) == "string", "Invalid ACL source for " .. flag)
+		if api.iprange(value) then
+			result[#result + 1] = "iprange:" .. value
+		elseif value:match("^ipset:[%w_.-]+$") then
+			result[#result + 1] = value
+		else
+			local kind = api.ip_or_mac(value)
+			assert(kind == "ip" or kind == "mac", "Invalid ACL source for " .. flag)
+			result[#result + 1] = kind .. ":" .. value
+		end
+	end
+	assert(#result > 0, "Invalid ACL source list for " .. flag)
+	return table.concat(result, "\n")
+end
+
 function init_acl()
 	if true then
 		-- Get Default AC
@@ -31,8 +66,8 @@ function init_acl()
 		D.tcp_redir_ports = uci_get("@global_forwarding[0]", "tcp_redir_ports")
 		D.udp_redir_ports = uci_get("@global_forwarding[0]", "udp_redir_ports")
 		D.node = uci_get("@global[0]", "node")
-		D.local_proxy = uci_get("@global[0]", "localhost_proxy")
-		D.client_proxy = uci_get("@global[0]", "client_proxy")
+		D.local_proxy = "0"
+		D.client_proxy = "0"
 		if D.node then
 			local node = uci_get(D.node)
 			if node and node[".type"] == "nodes" then
@@ -43,8 +78,6 @@ function init_acl()
 					loglevel = uci_get("@global[0]", "loglevel") or "warn",
 					socks_listen = uci_get("@global[0]", "node_socks_bind_local") == "0" and "0.0.0.0" or "127.0.0.1",
 					socks_port = uci_get("@global[0]", "node_socks_port"),
-					redir_port = api.get_new_port(),
-					dns_port = api.get_new_port(),
 					direct_dns_query_strategy = uci_get("@global[0]", "direct_dns_query_strategy") or "UseIP",
 					remote_dns_protocol = uci_get("@global[0]", "remote_dns_protocol") or "tcp",
 					remote_dns_detour = uci_get("@global[0]", "remote_dns_detour") or "remote",
@@ -56,9 +89,11 @@ function init_acl()
 					remote_fakedns = uci_get("@global[0]", "remote_fakedns") or "0",
 				}
 				L.node[D.flag] = n
-				D.use = D.flag
 				if n.enabled == "1" then
-					L.node_order[#L.node_order + 1] = D.flag
+					D.local_proxy = uci_get("@global[0]", "localhost_proxy")
+					D.client_proxy = uci_get("@global[0]", "client_proxy")
+					schedule_node(D.flag, n)
+					D.use = D.flag
 				end
 			end
 		end
@@ -73,6 +108,7 @@ function init_acl()
 				a.remarks = o.remarks
 				a.interface = o.interface
 				a.sources = o.sources
+				SOURCE_LIST[a.flag] = compile_sources(a.sources, a.flag)
 				a.tcp_no_redir_ports = o.tcp_no_redir_ports
 				a.udp_no_redir_ports = o.udp_no_redir_ports
 				a.tcp_redir_ports = o.tcp_redir_ports
@@ -83,17 +119,20 @@ function init_acl()
 				if o.mode == "0" then
 					a.tcp_no_redir_ports = "1:65535"
 					a.udp_no_redir_ports = "1:65535"
-				elseif o.mode == "2" then
-					local U = L.node[D.use]
-					if U.enabled == "0" then
-						U.enabled = "1"
-						D.local_proxy = "0"
-						D.client_proxy = "0"
-					end
-					a.use = D.use
 				end
 				if a.tcp_no_redir_ports == "1:65535" and a.udp_no_redir_ports == "1:65535" then
 					a.node = nil
+				elseif o.mode == "2" then
+					-- The global node is authoritative in this mode, even if a
+					-- previously selected per-ACL node remains in UCI.
+					local shared = assert(L.node[D.flag], "ACL " .. a.flag .. " requires a valid global node")
+					schedule_node(D.flag, shared)
+					a.node = nil
+					a.use = D.flag
+				end
+				if o.mode == "1" and not (a.tcp_no_redir_ports == "1:65535" and a.udp_no_redir_ports == "1:65535") then
+					local configured = a.node and a.node ~= "" and uci_get(a.node)
+					assert(configured and configured[".type"] == "nodes", "ACL " .. a.flag .. " requires a valid node")
 				end
 				if a.node then
 					local node = uci_get(a.node)
@@ -103,8 +142,6 @@ function init_acl()
 							enabled = "1",
 							log = o.log or "0",
 							loglevel = o.loglevel or "warn",
-							redir_port = api.get_new_port(),
-							dns_port = api.get_new_port(),
 							direct_dns_query_strategy = o.direct_dns_query_strategy,
 							remote_dns_protocol = o.remote_dns_protocol,
 							remote_dns_detour = o.remote_dns_detour,
@@ -117,9 +154,7 @@ function init_acl()
 						}
 						L.node[a.flag] = n
 						a.use = a.flag
-						if n.enabled == "1" then
-							L.node_order[#L.node_order + 1] = a.flag
-						end
+						schedule_node(a.flag, n)
 					end
 				end
 				L.acl[#L.acl + 1] = a
@@ -139,9 +174,9 @@ function acl_app(l)
 		local sid = v.flag
 		local acl_path = api.TMP_ACL_PATH .. "/" .. sid
 		sys.call("mkdir -p " .. acl_path)
-		local out = io.open(acl_path .. "/var", "a")
+		local out = io.open(acl_path .. "/var", "w")
 		for k2, v2 in pairs(v) do
-			if type(v2) == "string" then
+			if k2 ~= "sources" and type(v2) == "string" then
 				out:write(k2 .. "=" .. '"' .. v2 .. '"' .. "\n")
 			end
 		end
@@ -154,32 +189,9 @@ function acl_app(l)
 			out:write("redir_port" .. "=" .. '"' .. node.redir_port .. '"' .. "\n")
 		end
 		out:close()
-		local source_list = "any"
-		if v.sources and #v.sources > 0 then
-			local s1 = {}
-			for i, w in ipairs(v.sources) do
-				if api.iprange(w) then
-					s1[#s1 + 1] = "iprange:" .. w
-				elseif w:find("ipset:") == 1 then
-					s1[#s1 + 1] = "ipset:" .. w
-				else
-					local _ip_or_mac = api.ip_or_mac(w)
-					if _ip_or_mac == "ip" then
-						s1[#s1 + 1] = "ip:" .. w
-					elseif _ip_or_mac == "mac" then
-						s1[#s1 + 1] = "mac:" .. w
-					end
-				end
-			end
-			if #s1 > 0 then
-				source_list = table.concat(s1, "\n")
-			end
-		end
-		if #source_list > 0 then
-			local out = io.open(acl_path .. "/source_list", "a")
-			out:write(source_list)
-			out:close()
-		end
+		local out = io.open(acl_path .. "/source_list", "w")
+		out:write(SOURCE_LIST[sid] or "any")
+		out:close()
 	end
 	-- Gen shell param
 	for _, v1 in ipairs(l.node_order) do
@@ -214,7 +226,7 @@ function acl_app(l)
 			add_args(run_args, "loglevel", v.loglevel)
 			add_args(run_args, "log_file", log_file)
 
-			local out = io.open(api.TMP_ACL_PATH .. "/acl_node_" .. flag , "a")
+			local out = io.open(api.TMP_ACL_PATH .. "/acl_node_" .. flag , "w")
 			out:write(table.concat(run_args, " "))
 			out:close()
 		end

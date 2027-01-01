@@ -103,11 +103,8 @@ sources.validate = function(self, value, t)
 	local err = {}
 	for _, v in ipairs(value) do
 		local flag = false
-		if v:find("ipset:") and v:find("ipset:") == 1 then
-			local ipset = v:gsub("ipset:", "")
-			if ipset and ipset ~= "" then
-				flag = true
-			end
+		if v:match("^ipset:[%w_.-]+$") then
+			flag = true
 		end
 
 		if flag == false and api.datatypes.macaddr(v) then

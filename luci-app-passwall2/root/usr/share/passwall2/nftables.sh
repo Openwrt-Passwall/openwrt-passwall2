@@ -429,7 +429,8 @@ load_acl() {
 					unset _iprange
 				elif [ -n "$(echo ${i} | grep '^ipset:')" ]; then
 					_ipset=$(echo ${i} | sed 's#ipset:##g')
-					_ipt_source="${_ipt_source}ip daddr @${_ipset}"
+					_ipt_source="${_ipt_source}ip saddr @${_ipset}"
+					_ipv4="1"
 					msg="${msg}Nftset$(i18n "[%s]," "${_ipset}")"
 					unset _ipset
 				elif [ -n "$(echo ${i} | grep '^ip:')" ]; then
