@@ -130,6 +130,11 @@ local function generate(profile, args)
 	profile.env = { XRAY_LOCATION_ASSET = args.asset_location or default_assets }
 	for _, outbound in ipairs(profile.outbounds) do
 		assert(getmetatable(outbound) == object_mt)
+		if args.json_core_version == "26.11.9" and type(outbound.settings) == "table" then
+			-- Reject unsupported policies rather than silently dropping them.
+			assert(not outbound.settings.firewall and not outbound.settings.multiplex,
+				"JSON Shunt firewall and multiplex require a newer Xray")
+		end
 		local stream = object_or_empty(outbound.streamSettings)
 		stream.sockopt = object_or_empty(stream.sockopt)
 		stream.sockopt.mark = 255 -- PassWall2 requires this exact mark to avoid routing loops.

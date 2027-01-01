@@ -40,7 +40,8 @@ def profile(name):
 
 
 def run(tmp):
-    subprocess.run([LUA, "tests/json-routing.lua", tmp], check=True)
+    version = subprocess.check_output([XRAY, "version"], text=True).split()[1]
+    subprocess.run([LUA, "tests/json-routing.lua", tmp, version], check=True)
     check(tmp / "outer.json")
     driver = tmp / "driver.lua"
     driver.write_text(PRELOAD + f"dofile('{SHARE}/xray_json.lua')\n")
@@ -78,6 +79,11 @@ def run(tmp):
         path = tmp / (mode + ".json")
         path.write_text(json.dumps(result))
         check(path)
+    for field in ("firewall", "multiplex"):
+        newer = profile("sensitive")
+        newer["outbounds"][0]["settings"] = {field: [{"action": "block"}]}
+        invoke(newer, "generate", json.dumps({"local_socks_port": 13002,
+               "json_core_version": "26.11.9"}), fail=True)
     doc["outbounds"].append(dict(doc["outbounds"][1], tag="backup"))
     for tag in ("", "direct", "missing"):
         opts["json_outbound"] = tag

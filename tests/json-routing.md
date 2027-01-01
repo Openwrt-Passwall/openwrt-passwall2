@@ -38,3 +38,10 @@ The runner uses fake UCI, CBI, LuCI syntax checking and process launch.
 It exercises the actual Lua routing compiler and profile generator, then
 validates generated configurations using the Xray executable. No live
 router configuration or firewall changes are made.
+
+For the two opt-in JSON Shunt modes, an exact Xray 26.11.9 installation
+uses the legacy freedom/finalRules and blackhole outbounds in the wrapper.
+Other versions and ordinary Shunts keep the upstream minimum of 26.12.22.
+Use a compatible imported profile. The legacy child rejects newer firewall
+and multiplex settings instead of silently ignoring them. Stored JSON and
+its own version requirements are preserved.

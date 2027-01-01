@@ -1,6 +1,7 @@
 -- Lua 5.1 + dkjson. Stub UCI and process creation, not the routing compiler.
 local json = require "dkjson"
 local dir = assert(arg[1])
+local version = arg[2] or ""
 arg = {}
 local base = "luci-app-passwall2/luasrc/passwall2/"
 local policy = dofile(base .. "json_routing.lua")
@@ -21,6 +22,7 @@ local rules = {
 local commands, cache = {}, {}
 local function get(id) return sections[id] and clone(sections[id]) end
 local api = {
+	get_app_version=function(name) assert(name=="xray"); return version end,
 	CACHE_PATH=dir, TMP_PATH=dir, uci_get_c=get, clone=clone,
 	sys={call=function(cmd) table.insert(commands,cmd); return 0 end},
 	jsonc={stringify=function(t)return json.encode(t)end,parse=json.decode},
@@ -62,6 +64,24 @@ local original=generate(true)
 assert(#original.routing.rules==1 and original.outbounds[1].protocol=="socks")
 node.json_routing="first"
 local wrapped=generate(false)
+local legacy = version == "26.11.9"
+local function check_version(config)
+	assert(config.version.min == (legacy and "26.11.9" or "26.12.22"))
+	local found = 0
+	for _, o in ipairs(config.outbounds) do
+		if o.tag == "blackhole" then
+			found = found + 1
+			if legacy then assert(o.protocol == "blackhole" and not o.settings)
+			else assert(o.protocol == "direct" and o.settings.firewall[1].action == "block") end
+		elseif o.tag == "direct" then
+			found = found + 1
+			assert(o.settings[legacy and "finalRules" or "firewall"][1].action == "allow")
+		end
+	end
+	assert(found == 2)
+end
+check_version(wrapped)
+check_version(generate(true))
 assert(template.default_node=="_direct")
 assert(#wrapped.routing.rules==5)
 for i,v in ipairs({"blackhole","blackhole","direct","default:Imported","default:Imported"}) do
@@ -71,10 +91,12 @@ assert(commands[1]:find("json_leaf=0") and commands[2]:find("json_leaf=1"))
 assert(cache.json_leaf_profile and cache.profile)
 assert(generate(true).routing.rules[1].outboundTag=="blackhole")
 node.json_routing="only"
+check_version(generate(false))
 assert(#generate(false).routing.rules==5)
 assert(#commands==2)
 -- A policy profile must not change the matching of independent Shunts.
 local ordinary=json.decode(gen_config({flag="test",node="policy",local_socks_address="127.0.0.1",local_socks_port="31001"}))
+assert(ordinary.version.min=="26.12.22")
 assert(#ordinary.routing.rules==1 and ordinary.routing.rules[1].outboundTag=="direct")
 template.deny="missing"
 rejects(generate,false)
