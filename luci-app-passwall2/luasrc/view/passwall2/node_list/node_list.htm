@@ -633,7 +633,7 @@ table td, .table .td {
 				const master = document.getElementById("node_list");
 				const dom = master.getElementsByClassName("cbi-tab")[0];
 				const current_group = dom ? (dom.getAttribute("group_name") || "default") : "default";
-				window.location.href='<%=api.url("add_node")%>?redirect=1&group=' + current_group;
+				window.location.href='<%=api.url("add_node")%>?redirect=1&group=' + encodeURIComponent(current_group);
 				break;
 			case "copy":
 				window.location.href = '<%=api.url("copy_node")%>' + "?section=" + cbi_id;
@@ -1487,6 +1487,8 @@ table td, .table .td {
 				p = "<%:Shunt%>";
 			} else if (protocol == "_iface") {
 				p = "<%:Interface%>";
+			} else if (protocol == "_custom") {
+				p = "JSON";
 			} else if (protocol == "vmess") {
 				p = "VMess";
 			} else if (protocol == "vless") {
@@ -1578,7 +1580,7 @@ table td, .table .td {
 						} else {
 							innerHTML = innerHTML.split("{{tcping}}").join('<span class="tcping_value" cbiid="{{id}}"><a href="javascript:void(0)" style="color:inherit">---</a></span>');
 						}
-						if (o["address"] && o["port"]) {
+						if ((o["address"] && o["port"]) || (o.type == "Xray" && o.protocol == "_custom")) {
 							innerHTML = innerHTML.split("{{url_test}}").join('<span class="ping"><a href="javascript:void(0)" onclick="javascript:urltest_node(\'{{id}}\', this)"><%:Test%></a></span>');
 						} else {
 							innerHTML = innerHTML.split("{{url_test}}").join('<span class="ping_value"><a href="javascript:void(0)" style="color:inherit">---</a></span>');

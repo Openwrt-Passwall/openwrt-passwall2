@@ -46,7 +46,7 @@ https://github.com/pure-css/pure/blob/master/LICENSE.md
 		height: auto;
 		/* float:right; */
 	}
-	.block h4 {
+	#_passwall2_status_fieldset .status-text {
 		font-size: .8125rem;
 		font-weight: 600;
 		margin: 1rem 0rem 1rem 1rem;
@@ -69,13 +69,36 @@ https://github.com/pure-css/pure/blob/master/LICENSE.md
 		.pure-u-1-2 {
 			width: 100%;
 		}
-		.block h4 {
-			margin: 1rem 0rem 1rem 0.5rem;
+		#_passwall2_status_fieldset .status > .pure-u-1-4 {
+			display: flex;
+		}
+		#_passwall2_status_fieldset .block {
+			flex: 1;
+			min-width: 0;
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr);
+			align-items: center;
+			column-gap: clamp(.5rem, 33.3333% - 48px, 1.25rem);
+			padding: 1rem .25rem 1rem .5rem;
+		}
+		#_passwall2_status_fieldset .block > div {
+			width: auto;
+			min-width: 0;
+		}
+		#_passwall2_status_fieldset .img-con {
+			margin: 0;
+		}
+		#_passwall2_status_fieldset .status-text {
+			margin: 0;
+			overflow-wrap: anywhere;
 		}
 	}
 
 	@media screen and (max-width: 480px) {
-		.block img {
+		#_passwall2_status_fieldset .block {
+			column-gap: clamp(.5rem, 33.3333% - 36px, 1.25rem);
+		}
+		#_passwall2_status_fieldset .block img {
 			width: 36px;
 		}
 	}
@@ -92,7 +115,7 @@ https://github.com/pure-css/pure/blob/master/LICENSE.md
 					</div>
 				</div>
 				<div class="pure-u-2-3">
-					<h4 id="status_node">Core<br /><span class="red"><%:NOT RUNNING%></span></h4>
+					<div class="status-text" id="status_node">Core<br /><span class="red"><%:NOT RUNNING%></span></div>
 				</div>
 			</div>
 		</div>
@@ -104,7 +127,7 @@ https://github.com/pure-css/pure/blob/master/LICENSE.md
 					</div>
 				</div>
 				<div class="pure-u-2-3">
-					<h4 id="status_baidu"><%:Baidu Connection%><br /><span id="_baidu_status" class="red"><%:Touch Check%></span></h4>
+					<div class="status-text" id="status_baidu"><%:Baidu Connection%><br /><span id="_baidu_status" class="red"><%:Touch Check%></span></div>
 				</div>
 			</div>
 		</div>
@@ -116,7 +139,7 @@ https://github.com/pure-css/pure/blob/master/LICENSE.md
 					</div>
 				</div>
 				<div class="pure-u-2-3">
-					<h4 id="status_google"><%:Google Connection%><br /><span id="_google_status" class="red"><%:Touch Check%></span></h4>
+					<div class="status-text" id="status_google"><%:Google Connection%><br /><span id="_google_status" class="red"><%:Touch Check%></span></div>
 				</div>
 			</div>
 		</div>
@@ -128,7 +151,7 @@ https://github.com/pure-css/pure/blob/master/LICENSE.md
 						</div>
 				</div>
 				<div class="pure-u-2-3">
-					<h4 id="status_github"><%:GitHub Connection%><br /><span id="_github_status" class="red"><%:Touch Check%></span></h4>
+					<div class="status-text" id="status_github"><%:GitHub Connection%><br /><span id="_github_status" class="red"><%:Touch Check%></span></div>
 				</div>
 			</div>
 		</div>

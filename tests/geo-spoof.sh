@@ -56,7 +56,7 @@ cmp "$GEO_LOCATION_FILE" "$GEO_LASTGOOD_FILE"
 echo "Geo checks passed"
 
 # The disabled restart path bypasses the regular stop function during updates.
-sed -n '/^restart() {$/,/^}$/p' luci-app-passwall2/root/etc/init.d/passwall2 > "$d/restart"
+sed -n '/^restart() {$/,/^}$/p; /^restart_locked() {$/,/^}$/p; /^start_with_geo() {$/,/^}$/p' luci-app-passwall2/root/etc/init.d/passwall2 > "$d/restart"
 . "$d/restart"
 set_lock() { :; }
 all_disabled() { return 0; }
@@ -65,7 +65,36 @@ geo_hook() { echo "geo $1" >> "$d/events"; }
 mock_app() { echo "app $1" >> "$d/events"; return 7; }
 APP_FILE=mock_app
 status=0
-restart restart || status=$?
+restart restart "" || status=$?
 [ "$status" = 7 ]
 printf 'app stop\ngeo stop\nunlock\n' | cmp - "$d/events"
 echo "Disabled restart cleanup passed"
+
+# A failed update must leave the prior core running. Exercise the background
+# path with a real rename, a failed rename and a simulated startup failure.
+set +u
+all_disabled() { return 1; }
+lua() { return 0; }
+LOCK_PATH=$d
+CONFIG=passwall2
+mock_app() {
+	echo "app $1" >> "$d/events"
+	if [ "$1" = start ]; then return "$start_result"; fi
+	return 0
+}
+for mode in success failed_move failed_start; do
+	: > "$d/events"
+	echo old > "$d/core"
+	start_result=0
+	hook=start
+	expected=0
+	if [ "$mode" = failed_move ]; then expected=1; else echo new > "$d/new"; fi
+	if [ "$mode" = failed_start ]; then start_result=1; hook=stop; fi
+	rc=0
+	restart_locked "" "$d/new" "$d/core" 2>/dev/null || rc=$?
+	wait
+	[ "$rc" = "$expected" ]
+	if [ "$expected" = 0 ]; then grep -qx new "$d/core"; else grep -qx old "$d/core"; fi
+	printf 'app stop\ngeo pause\napp start\ngeo %s\nunlock\n' "$hook" | cmp - "$d/events"
+done
+echo "Core update lifecycle passed"
