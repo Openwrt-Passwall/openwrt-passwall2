@@ -845,6 +845,9 @@ msgstr "控制臺端口"
 msgid "In the browser input routing IP plus port access, such as:192.168.1.1:1188"
 msgstr "在瀏覽器輸入路由IP加端口訪問，如：192.168.1.1:1188"
 
+msgid "HAProxy configuration generation failed."
+msgstr "HAProxy 設定檔產生失敗。"
+
 msgid "Haproxy Port"
 msgstr "負載均衡端口"
 
@@ -1835,6 +1838,18 @@ msgstr "啟用此選項後，更新訂閱時將傳送經過雜湊處理的 HWID�
 msgid "This may reveal limited hardware information. Enable only if you trust your provider."
 msgstr "這可能會洩露有限的硬體資訊。請僅在信任您的服務提供者時啟用。"
 
+msgid "Custom HWID"
+msgstr "自訂 HWID"
+
+msgid "Leave empty to use the auto-generated HWID."
+msgstr "留空則使用自動產生的 HWID。"
+
+msgid "Custom HWID is too long (maximum 128 characters)."
+msgstr "自訂 HWID 長度過長（最多 128 個字元）。"
+
+msgid "Custom HWID contains invalid characters. Only alphanumeric, hyphen, underscore, colon, and period are allowed."
+msgstr "自訂 HWID 包含無效字元。僅允許字母、數字、連字號、底線、冒號和點。"
+
 msgid ""
 "Chained proxy works only with Xray or Sing-box nodes.<br>"
 "You can only use manual or imported nodes as chained nodes."
@@ -2421,20 +2436,8 @@ msgstr "更新【%s】"
 msgid "Matching node:"
 msgstr "匹配節點："
 
-msgid "First Matching node:"
-msgstr "第一匹配節點："
-
-msgid "Second Matching node:"
-msgstr "第二匹配節點："
-
-msgid "Third Matching node:"
-msgstr "第三匹配節點："
-
-msgid "Fourth Matching node:"
-msgstr "第四匹配節點："
-
-msgid "Fifth Matching node:"
-msgstr "第五匹配節點："
+msgid "Matching node (priority %d):"
+msgstr "第 %d 匹配節點："
 
 msgid "Unable to find the best matching node, now replaced with:"
 msgstr "無法找到最匹配的節點，當前已更換為："

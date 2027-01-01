@@ -8,10 +8,7 @@ m = Map()
 
 m:appendTemplate("/cbi/nodes_listvalue_com")
 
-nodes_table = {}
-for k, e in ipairs(api.get_valid_nodes()) do
-	nodes_table[#nodes_table + 1] = e
-end
+nodes_table = api.get_valid_nodes()
 
 local normal_list = {}
 local balancing_list = {}
@@ -91,11 +88,7 @@ o:depends({ node = "",  ['!reverse'] = true })
 o = s:taboption("Main", HideValue, "_is_singbox")
 o:depends("_hide", "1")
 
-current_node_id = m:get(s.section, "node")
-local node_value = s.fields["node"]:formvalue(s.section)
-if node_value then
-	current_node_id = node_value
-end
+current_node_id = api.cbi_preview_node(s, shunt_list)
 current_node = current_node_id and m:get(current_node_id) or {}
 
 o = s:taboption("Main", HideValue, "node_save_before")
@@ -109,6 +102,7 @@ if (has_singbox or has_xray) and #nodes_table > 0 then
 			local shunt_lua = loadfile("/usr/lib/lua/luci/model/cbi/passwall2/client/include/shunt_options.lua")
 			setfenv(shunt_lua, getfenv(1))(m, s, {
 				node = current_node,
+				node_list = api.get_node_list(nodes_table),
 				verify_option = s.fields["node"],
 				tab = "Shunt",
 				tab_desc = translate("Shunt Rule"),
@@ -323,7 +317,7 @@ s:tab("maintain", translate("Maintain"))
 o = s:taboption("maintain", DummyValue, "")
 o.template = m:template_path("/global/backup")
 
-m:appendTemplate("/include/node_change", { verify_option = s.fields["node"], shunt_list = api.jsonc.stringify(shunt_list) })
+m:appendTemplate("/include/node_change", { verify_option = s.fields["node"], shunt_list = shunt_list })
 
 -- [[ Socks Server ]]--
 o = s:taboption("Main", Flag, "socks_enabled", "Socks " .. translate("Main switch"))
@@ -404,6 +398,7 @@ end
 
 local o_node = s.fields["node"]
 local o_socks = s2.fields["node"]
+o_socks.lv_static_choices = true
 for k, v in pairs(nodes_table) do
 	if #normal_list == 0 and #iface_list == 0 then
 		break

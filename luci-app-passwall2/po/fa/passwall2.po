@@ -853,6 +853,9 @@ msgstr "پورت کنسول"
 msgid "In the browser input routing IP plus port access, such as:192.168.1.1:1188"
 msgstr "در مرورگر IP مسیریابی به همراه پورت را وارد کنید، مانند: 192.168.1.1:1188"
 
+msgid "HAProxy configuration generation failed."
+msgstr "ایجاد پیکربندی HAProxy ناموفق بود."
+
 msgid "Haproxy Port"
 msgstr "پورت Haproxy"
 
@@ -1843,6 +1846,18 @@ msgstr "با فعال کردن این گزینه، هنگام به‌روزرس�
 msgid "This may reveal limited hardware information. Enable only if you trust your provider."
 msgstr "این کار ممکن است بخشی از اطلاعات سخت‌افزاری دستگاه را آشکار کند. فقط در صورتی این گزینه را فعال کنید که به ارائه‌دهنده خود اعتماد دارید."
 
+msgid "Custom HWID"
+msgstr "HWID سفارشی"
+
+msgid "Leave empty to use the auto-generated HWID."
+msgstr "برای استفاده از HWID خودکار، این فیلد را خالی بگذارید."
+
+msgid "Custom HWID is too long (maximum 128 characters)."
+msgstr "طول HWID سفارشی بیش از حد مجاز است (حداکثر ۱۲۸ کاراکتر)."
+
+msgid "Custom HWID contains invalid characters. Only alphanumeric, hyphen, underscore, colon, and period are allowed."
+msgstr "HWID سفارشی شامل نویسه‌های نامعتبر است. فقط حروف، اعداد، خط تیره، زیرخط، دونقطه و نقطه مجاز هستند."
+
 msgid ""
 "Chained proxy works only with Xray or Sing-box nodes.<br>"
 "You can only use manual or imported nodes as chained nodes."
@@ -2429,20 +2444,8 @@ msgstr "به‌روزرسانی [%s]"
 msgid "Matching node:"
 msgstr "گره منطبق:"
 
-msgid "First Matching node:"
-msgstr "اولین گره منطبق:"
-
-msgid "Second Matching node:"
-msgstr "دومین گره منطبق:"
-
-msgid "Third Matching node:"
-msgstr "سومین گره منطبق:"
-
-msgid "Fourth Matching node:"
-msgstr "چهارمین گره منطبق:"
-
-msgid "Fifth Matching node:"
-msgstr "پنجمین گره منطبق:"
+msgid "Matching node (priority %d):"
+msgstr "گره منطبق (اولویت %d):"
 
 msgid "Unable to find the best matching node, now replaced with:"
 msgstr "عدم توانایی در یافتن بهترین گره منطبق، اکنون جایگزین شده با:"

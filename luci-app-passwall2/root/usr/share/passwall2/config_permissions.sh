@@ -16,6 +16,11 @@ elif [ "$1" = server ]; then
 fi
 
 if [ "$1" = reset ] || { [ "$1" = init ] && [ ! -s "$config" ]; }; then
-	cp /usr/share/passwall2/0_default_config "$config" || exit 1
-	chmod 600 "$config" || exit 1
+	# Stage on the same filesystem so a failed copy cannot truncate the live file.
+	tmp=$(mktemp "${config%/*}/.passwall2.XXXXXX") || exit 1
+	trap 'rm -f "$tmp"' EXIT
+	cp /usr/share/passwall2/0_default_config "$tmp" || exit 1
+	[ -s "$tmp" ] && chmod 600 "$tmp" || exit 1
+	mv -f "$tmp" "$config" || exit 1
+	trap - EXIT
 fi

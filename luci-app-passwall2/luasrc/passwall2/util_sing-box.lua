@@ -1763,6 +1763,17 @@ function gen_config(var)
 				remote_dns_fake = true
 			end
 
+			-- DNS blocking must not broaden a connection-specific reject rule.
+			local function can_dns_block(e)
+				local network = api.trim(e.network)
+				return (network == "" or network == "tcp,udp")
+					and api.trim(e.protocol) == ""
+					and api.trim(e.inbound) == ""
+					and api.trim(e.source) == ""
+					and api.trim(e.sourcePort) == ""
+					and api.trim(e.port) == ""
+			end
+
 			--shunt rule
 			api.uci_foreach_c("shunt_rules", function(e)
 				if node["shunt_group"] ~= e.group then
@@ -1774,7 +1785,7 @@ function gen_config(var)
 						outboundTag = COMMON.default_outbound_tag
 					end
 					local protocols = nil
-					if e["protocol"] and e["protocol"] ~= "" then
+					if api.trim(e.protocol or "") ~= "" then
 						protocols = {}
 						string.gsub(e["protocol"], '[^' .. " " .. ']+', function(w)
 							table.insert(protocols, w)
@@ -1816,9 +1827,10 @@ function gen_config(var)
 					if e.network then
 						local network = {}
 						string.gsub(e.network, '[^' .. "," .. ']+', function(w)
-							table.insert(network, w)
+							w = api.trim(w)
+							if w ~= "" then table.insert(network, w) end
 						end)
-						rule.network = network
+						rule.network = #network > 0 and network or nil
 					end
 
 					if e.source then
@@ -1859,6 +1871,8 @@ function gen_config(var)
 						local port = {}
 						local port_range = {}
 						string.gsub(e.port, '[^' .. "," .. ']+', function(w)
+							w = api.trim(w)
+							if w == "" then return end
 							if tonumber(w) and tonumber(w) >= 1 and tonumber(w) <= 65535 then
 								table.insert(port, tonumber(w))
 							else
@@ -1885,7 +1899,9 @@ function gen_config(var)
 							invert = e.invert == "1" and true or nil
 						}
 						string.gsub(e.domain_list, '[^' .. "\r\n" .. ']+', function(w)
-							if w:find("#") == 1 then return end
+							w = api.trim(w)
+							if w == "" or w:find("#") == 1 then return end
+							if w:find("ext:", 1, true) == 1 then return end
 							if w:find("geosite:") == 1 then
 								local _geosite = w:sub(1 + #"geosite:")
 								local t = geo_rule_set("geosite", _geosite)
@@ -1923,12 +1939,7 @@ function gen_config(var)
 							domain_table.fakedns = true
 						end
 
-						local b_add = true
-						if not rule.domain and not rule.domain_suffix and not rule.domain_keyword and not rule.domain_regex and not rule.rule_set then
-							-- No domain
-							b_add = nil
-						end
-						if outboundTag and b_add then
+						if outboundTag and has_domain_match and (outboundTag ~= "block" or can_dns_block(e)) then
 							table.insert(dns_domain_rules, api.clone(domain_table))
 						end
 					end
@@ -1937,7 +1948,9 @@ function gen_config(var)
 						local ip_cidr = {}
 						local is_private = false
 						string.gsub(e.ip_list, '[^' .. "\r\n" .. ']+', function(w)
-							if w:find("#") == 1 then return end
+							w = api.trim(w)
+							if w == "" or w:find("#") == 1 then return end
+							if w:find("ext:", 1, true) == 1 then return end
 							if w:find("geoip:") == 1 then
 								local _geoip = w:sub(1 + #"geoip:")
 								if _geoip == "private" then
@@ -1966,6 +1979,11 @@ function gen_config(var)
 						rule.ip_cidr = #ip_cidr > 0 and ip_cidr or nil
 					end
 					rule.rule_set = #rule_set > 0 and rule_set or nil
+					local has_target = api.trim(e.domain_list or "") ~= "" or api.trim(e.ip_list or "") ~= ""
+					if not (has_domain_match or rule.ip_cidr or rule.ip_is_private or rule.rule_set) and
+						(has_target or not (rule.network or rule.port or rule.port_range or rule.protocol)) then
+						return
+					end
 					rule.invert = e.invert == "1" and true or nil
 
 					if ipv6_wireguard_tags[outboundTag] and has_domain_match then

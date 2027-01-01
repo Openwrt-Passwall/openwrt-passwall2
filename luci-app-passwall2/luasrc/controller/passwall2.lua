@@ -390,6 +390,12 @@ function add_node()
 		uci_set(uid, "group", group)
 	end
 
+	-- Create the node with its group, but leave the core unset until the editor saves it.
+	if redirect == "1" then
+		uci_save()
+		return http.redirect(api.url("node_config", uid))
+	end
+
 	if api.finded_com("sing-box") then
 		uci_set(uid, "type", "sing-box")
 	elseif api.finded_com("xray") then
@@ -400,13 +406,8 @@ function add_node()
 		uci_set(uid, "type", "SSR")
 	end
 
-	if redirect == "1" then
-		uci_save()
-		http.redirect(api.url("node_config", uid))
-	else
-		uci_save(true, true)
-		http_write_json({result = uid})
-	end
+	uci_save(true, true)
+	http_write_json({result = uid})
 end
 
 function set_node()
