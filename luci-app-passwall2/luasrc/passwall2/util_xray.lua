@@ -161,7 +161,7 @@ function gen_outbound(flag, node, tag, proxy_table)
 		end
 
 		node.address = (node.address or ""):lower()
-		local node_domains, download_sockopt = {}
+		local node_domains = {}
 		if api.datatypes.hostname(node.address) and not api.is_ip(node.address) then table.insert(node_domains, node.address) end
 
 		result = {
@@ -294,9 +294,8 @@ function gen_outbound(flag, node, tag, proxy_table)
 							local strategy = sockopt.domainStrategy or sockopt.DomainStrategy
 							local address = download.address or download.Address
 							if type(address) == "string" and api.datatypes.hostname(address) and not api.is_ip(address)
-								and (not strategy or (strategy ~= "" and strategy:lower() ~= "asis")) then
+								and type(strategy) == "string" and strategy ~= "" and strategy:lower() ~= "asis" then
 								table.insert(node_domains, address:lower())
-								if not strategy then download_sockopt = sockopt end
 							end
 						end
 						-- Handling User-Agent
@@ -557,14 +556,6 @@ function gen_outbound(flag, node, tag, proxy_table)
 				end
 			end
 			if not config_address or config_address == "" then return result end
-			-- With node-specific DNS, inherit the upload settings unless the download specifies its own DNS strategy.
-			if download_sockopt then
-				local upload = result.streamSettings.sockopt
-				download_sockopt.domainStrategy = upload.domainStrategy ~= "" and upload.domainStrategy or "UseIP"
-				if upload.happyEyeballs and not (download_sockopt.happyEyeballs or download_sockopt.HappyEyeballs) then
-					download_sockopt.happyEyeballs = api.clone(upload.happyEyeballs)
-				end
-			end
 			GLOBAL.DNS_SERVER[node_id] = {
 				tag = dns_tag,
 				queryStrategy = node.domain_strategy or "UseIP",
@@ -1412,9 +1403,17 @@ function gen_config(var)
 				end
 			end
 		end
-		if node.chain_proxy == "3" and node.outbound_iface then
-			if outbound.streamSettings and outbound.streamSettings.sockopt then
-				outbound.streamSettings.sockopt.interface = node.outbound_iface
+		if node.chain_proxy == "3" and node.outbound_iface and node.outbound_iface ~= "" then
+			local stream = outbound.streamSettings
+			if stream and stream.sockopt then
+				stream.sockopt.interface = node.outbound_iface
+				-- Inherit the outbound interface unless the download specifies its own.
+				local extra = stream.xhttpSettings and stream.xhttpSettings.extra
+				local download = extra and (extra.downloadSettings or extra.DownloadSettings)
+				local sockopt = type(download) == "table" and (download.sockopt or download.Sockopt)
+				if sockopt and not (sockopt.interface or sockopt.Interface) then
+					sockopt.interface = node.outbound_iface
+				end
 			end
 		end
 		return default_outTag, last_insert_outbound
