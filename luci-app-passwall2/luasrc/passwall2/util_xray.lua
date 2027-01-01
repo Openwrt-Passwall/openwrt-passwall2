@@ -1561,7 +1561,7 @@ function gen_config(var)
 						outboundTag = default_outboundTag
 					end
 					local protocols = nil
-					if e["protocol"] and e["protocol"] ~= "" then
+					if api.trim(e.protocol or "") ~= "" then
 						protocols = {}
 						string.gsub(e["protocol"], '[^' .. " " .. ']+', function(w)
 							table.insert(protocols, w)
@@ -1654,7 +1654,8 @@ function gen_config(var)
 						_rule.ip = ip
 						table.insert(rules, _rule)
 					end
-					if not domains and not ip and (network ~= "" or rule.port) then
+					local has_target = api.trim(e.domain_list or "") ~= "" or api.trim(e.ip_list or "") ~= ""
+					if not domains and not ip and not has_target and (network ~= "" or rule.port or rule.protocol) then
 						table.insert(rules, rule)
 					end
 				end
