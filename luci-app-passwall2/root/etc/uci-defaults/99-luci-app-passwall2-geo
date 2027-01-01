@@ -1,0 +1,22 @@
+#!/bin/sh
+
+uci -q get passwall2.@global_geo[0] >/dev/null 2>&1 || {
+	uci -q batch <<-EOF
+		add passwall2 global_geo
+		set passwall2.@global_geo[-1].enabled='0'
+		set passwall2.@global_geo[-1].sync_timezone='1'
+		set passwall2.@global_geo[-1].force_override='1'
+		set passwall2.@global_geo[-1].geo_api='https://ipwho.is/'
+		set passwall2.@global_geo[-1].update_interval='600'
+		set passwall2.@global_geo[-1].use_proxy='1'
+		set passwall2.@global_geo[-1].fail_threshold='3'
+		set passwall2.@global_geo[-1].ntp_sync='0'
+		set passwall2.@global_geo[-1].restore_on_stop='1'
+		set passwall2.@global_geo[-1].store_ip='0'
+		set passwall2.@global_geo[-1].allow_insecure='0'
+		set passwall2.@global_geo[-1].debug='0'
+		commit passwall2
+	EOF
+}
+
+exit 0

@@ -24,6 +24,11 @@ unset_lock() {
 	exec 9>&-
 }
 
+# Serialize lifecycle changes. The worker must not inherit the service lock.
+geo_hook() {
+	[ -x "${APP_PATH}/geo_spoof.sh" ] && "${APP_PATH}/geo_spoof.sh" "$@" 9>&-
+}
+
 boot_func() {
 	rm -f ${LOCK_PATH}/${CONFIG}_ready.lock
 	local delay=$(uci -q get ${CONFIG}.@global_delay[0].start_delay || echo 1)
@@ -39,11 +44,18 @@ boot() {
 	boot_func >/dev/null 2>&1 &
 }
 
+start_with_geo() {
+	"$APP_FILE" start "$1" 9>&-
+	local status=$?
+	if [ "$status" = "0" ]; then geo_hook start; else geo_hook stop; fi
+	return "$status"
+}
+
 start() {
 	local action=${2:-$1}
 	[ "$action" = "start" ] && action=
 	set_lock || { log_i18n 0 "The script is already running, do not run it again. Exit."; return 0; }
-	"$APP_FILE" start "$action" 9>&-
+	start_with_geo "$action"
 	local status=$?
 	unset_lock
 	return "$status"
@@ -55,6 +67,7 @@ stop() {
 	set_lock_wait || { log_i18n 0 "Unable to acquire the stop lock. Exiting."; return 1; }
 	"$APP_FILE" stop "$action" 9>&-
 	local status=$?
+	geo_hook stop
 	unset_lock
 	return "$status"
 }
@@ -105,7 +118,9 @@ restart_locked() {
 	local update_status=1
 	for i in $(seq 1 300); do
 		if all_disabled; then
-			"$APP_FILE" stop "$action" 9>&- || return 1
+			"$APP_FILE" stop "$action" 9>&- || status=$?
+			geo_hook stop
+			[ "$status" = 0 ] || return "$status"
 			[ -z "$2" ] || mv -f "$2" "$3"
 			return $?
 		fi
@@ -124,16 +139,17 @@ restart_locked() {
 		return 1
 	fi
 	"$APP_FILE" stop "$action" 9>&- || return 1
+	geo_hook pause
 	if [ -n "$2" ]; then
 		mv -f "$2" "$3" || status=1
-		# Return the move result without waiting for startup. Restart under lock even if the move failed.
+		# The child holds the service lock until both startup and the hook finish.
 		(
-			"$APP_FILE" start "$action" 9>&-
+			start_with_geo "$action" || :
 			unset_lock
 		) </dev/null >/dev/null 2>&1 &
 		return "$status"
 	fi
-	"$APP_FILE" start "$action" 9>&-
+	start_with_geo "$action"
 }
 
 reload() {
