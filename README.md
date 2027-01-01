@@ -170,6 +170,18 @@ Selected during installation based on your needs:
 
 ## ⚙️ Configuration
 
+### Configuration file permissions
+
+PassWall2 sets `/etc/config/passwall2` and `/etc/config/passwall2_server` to
+mode `0600` during package setup. Only the owner has read and write permissions.
+Upgrades preserve nonempty settings and reset any custom group or other access.
+LuCI also applies this mode when recreating or resetting the client configuration.
+Use regular files at both paths. The setup script refuses symbolic links.
+Keep backups private because they can contain node credentials.
+
+Run `sh tests/config_permissions.sh` from the repository root to check this
+behavior using temporary files.
+
 ### Basic Setup
 
 1. **Access LuCI Interface:**

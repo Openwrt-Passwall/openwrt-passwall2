@@ -15,9 +15,7 @@ local jsonParse = luci.jsonc.parse
 
 function index()
 	if not nixio.fs.access("/etc/config/passwall2") then
-		if nixio.fs.access("/usr/share/passwall2/0_default_config") then
-			luci.sys.call('cp -f /usr/share/passwall2/0_default_config /etc/config/passwall2')
-		else return end
+		if luci.sys.call("sh /usr/share/passwall2/config_permissions.sh init") ~= 0 then return end
 	end
 	local api = require "luci.passwall2.api"
 	local appname = api.appname		-- global definitions not available
@@ -142,7 +140,10 @@ function reset_config()
 	uci:revert(c_config)
 	luci.sys.call("echo '' > /tmp/log/passwall2.log")
 	luci.sys.call('/etc/init.d/passwall2 stop')
-	luci.sys.call('[ -f "/usr/share/passwall2/0_default_config" ] && cp -f /usr/share/passwall2/0_default_config /etc/config/passwall2')
+	if luci.sys.call("sh /usr/share/passwall2/config_permissions.sh reset") ~= 0 then
+		http.status(500, "Configuration reset failed")
+		return
+	end
 	http.redirect(api.url())
 end
 
