@@ -1318,7 +1318,8 @@ function gen_config(var)
 		end
 		local loopback_outbound = gen_loopback(loopback_tag, loopback_dst)
 		local inbound_tag = loopback_outbound.settings.inboundTag
-		table.insert(rules, { inboundTag = { inbound_tag }, balancerTag = balancer_tag })
+		-- Prioritize balancer loopback traffic over user-defined shunt rules.
+		table.insert(rules, 1, { inboundTag = { inbound_tag }, balancerTag = balancer_tag })
 		return balancer_tag, loopback_outbound
 	end
 
