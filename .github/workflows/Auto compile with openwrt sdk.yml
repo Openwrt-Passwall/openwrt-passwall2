@@ -111,7 +111,7 @@ jobs:
 
       - name: Initialization environment
         run: |
-          base_url="https://downloads.openwrt.org/snapshots/targets/x86/64"
+          base_url="https://downloads.openwrt.org/releases/25.12.7/targets/x86/64"
           # The SDK file name (e.g. gcc version) changes over time, so look it up in sha256sums
           file_name=$(curl -fsSL "$base_url/sha256sums" | awk '{print $2}' | sed 's/^\*//' | grep -E '^openwrt-sdk-.*\.tar\.(zst|xz)$' | head -n1)
           [ -n "$file_name" ] || { echo "SDK not found in $base_url"; exit 1; }
@@ -154,18 +154,20 @@ jobs:
           echo "update golang version"
           rm -rf feeds/packages/lang/golang
           cp -r temp_resp/lang/golang feeds/packages/lang
-          echo "update rust version"
-          rm -rf feeds/packages/lang/rust
-          cp -r temp_resp/lang/rust feeds/packages/lang
+
+          #echo "update rust version"
+          #rm -rf feeds/packages/lang/rust
+          #cp -r temp_resp/lang/rust feeds/packages/lang
+
           rm -rf temp_resp
 
           git clone -b main --single-branch https://github.com/openwrt/openwrt.git temp_resp
           cp -f temp_resp/scripts/patch-kernel.sh scripts/
           rm -rf temp_resp
 
-          echo "fixed rust host build error"
-          sed -i 's/--set=llvm\.download-ci-llvm=true/--set=llvm.download-ci-llvm=false/' feeds/packages/lang/rust/Makefile
-          grep -q -- '--ci false \\' feeds/packages/lang/rust/Makefile || sed -i '/x\.py \\/a \        --ci false \\' feeds/packages/lang/rust/Makefile
+          #echo "fixed rust host build error"
+          #sed -i 's/--set=llvm\.download-ci-llvm=true/--set=llvm.download-ci-llvm=false/' feeds/packages/lang/rust/Makefile
+          #grep -q -- '--ci false \\' feeds/packages/lang/rust/Makefile || sed -i '/x\.py \\/a \        --ci false \\' feeds/packages/lang/rust/Makefile
 
           ./scripts/feeds update -a
           ./scripts/feeds install -a
@@ -261,43 +263,43 @@ jobs:
       matrix:
         include:
           - platform: x86_64
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/x86/64/
+            url_sdk: https://downloads.openwrt.org/releases/25.12.7/targets/x86/64/
 
           - platform: aarch64_generic
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/rockchip/armv8/
+            url_sdk: https://downloads.openwrt.org/releases/25.12.7/targets/rockchip/armv8/
 
           - platform: aarch64_cortex-a53
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/mediatek/filogic/
+            url_sdk: https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic/
 
           - platform: aarch64_cortex-a72
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/mvebu/cortexa72/
+            url_sdk: https://downloads.openwrt.org/releases/25.12.7/targets/mvebu/cortexa72/
 
           - platform: arm_cortex-a7
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/mediatek/mt7629/
+            url_sdk: https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/mt7629/
 
           - platform: arm_cortex-a7_neon-vfpv4
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/ipq40xx/generic/
+            url_sdk: https://downloads.openwrt.org/releases/25.12.7/targets/ipq40xx/generic/
 
           - platform: arm_cortex-a8_vfpv3
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/sunxi/cortexa8/
+            url_sdk: https://downloads.openwrt.org/releases/25.12.7/targets/sunxi/cortexa8/
 
           - platform: arm_cortex-a9
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/bcm53xx/generic/
+            url_sdk: https://downloads.openwrt.org/releases/25.12.7/targets/bcm53xx/generic/
 
           - platform: arm_cortex-a15_neon-vfpv4
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/ipq806x/generic/
+            url_sdk: https://downloads.openwrt.org/releases/25.12.7/targets/ipq806x/generic/
 
           - platform: mips_24kc
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/ath79/generic/
+            url_sdk: https://downloads.openwrt.org/releases/25.12.7/targets/ath79/generic/
 
           - platform: mips_mips32
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/bmips/bcm6318/
+            url_sdk: https://downloads.openwrt.org/releases/25.12.7/targets/bmips/bcm6318/
 
           - platform: mipsel_24kc
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/ramips/mt7621/
+            url_sdk: https://downloads.openwrt.org/releases/25.12.7/targets/ramips/mt7621/
 
           - platform: mipsel_mips32
-            url_sdk: https://downloads.openwrt.org/snapshots/targets/bcm47xx/generic/
+            url_sdk: https://downloads.openwrt.org/releases/25.12.7/targets/bcm47xx/generic/
     steps:
       - name: Initialization environment
         run: |
@@ -365,24 +367,25 @@ jobs:
           #--------------------------------------begin_patches------------------------------------------
           echo "Start applying the patch"
 
-
           rm -rf temp_resp
           git clone -b master --single-branch https://github.com/openwrt/packages.git temp_resp
           echo "update golang version"
           rm -rf feeds/packages/lang/golang
           cp -r temp_resp/lang/golang feeds/packages/lang
-          echo "update rust version"
-          rm -rf feeds/packages/lang/rust
-          cp -r temp_resp/lang/rust feeds/packages/lang
+
+          #echo "update rust version"
+          #rm -rf feeds/packages/lang/rust
+          #cp -r temp_resp/lang/rust feeds/packages/lang
+
           rm -rf temp_resp
 
           git clone -b main --single-branch https://github.com/openwrt/openwrt.git temp_resp
           cp -f temp_resp/scripts/patch-kernel.sh scripts/
           rm -rf temp_resp
 
-          echo "fixed rust host build error"
-          sed -i 's/--set=llvm\.download-ci-llvm=true/--set=llvm.download-ci-llvm=false/' feeds/packages/lang/rust/Makefile
-          grep -q -- '--ci false \\' feeds/packages/lang/rust/Makefile || sed -i '/x\.py \\/a \        --ci false \\' feeds/packages/lang/rust/Makefile
+          #echo "fixed rust host build error"
+          #sed -i 's/--set=llvm\.download-ci-llvm=true/--set=llvm.download-ci-llvm=false/' feeds/packages/lang/rust/Makefile
+          #grep -q -- '--ci false \\' feeds/packages/lang/rust/Makefile || sed -i '/x\.py \\/a \        --ci false \\' feeds/packages/lang/rust/Makefile
 
           ./scripts/feeds update -a
           ./scripts/feeds install -a
