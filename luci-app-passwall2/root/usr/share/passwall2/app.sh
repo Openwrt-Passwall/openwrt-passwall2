@@ -753,7 +753,7 @@ start_haproxy() {
 		log_i18n 0 "HAProxy configuration generation failed."
 		return 1
 	}
-	ln_run 0 "$haproxy_bin" haproxy "/dev/null" -f "${haproxy_path}/${haproxy_conf}"
+	ln_run 0 "$haproxy_bin" haproxy "/dev/null" -f "${haproxy_path}/${haproxy_conf}" || return 1
 	if [ "$(config_n_get @global_haproxy[0] balancingStrategy roundrobin)" = "smart" ]; then
 		ln_run 0 lua haproxy_smart /dev/null "$APP_PATH/haproxy_smart.lua" "$haproxy_path" "$(config_n_get @global_haproxy[0] health_check_inter 60)"
 	fi

@@ -33,3 +33,10 @@ binary=
 if start_haproxy; then exit 1; fi
 [ -z "$launched" ]
 echo "PASS startup strategy isolation, missing binary and generator failure"
+binary=/usr/sbin/haproxy
+mode=smart
+launched=
+ln_run() { launched="$launched $3"; return 1; }
+if start_haproxy; then exit 1; fi
+[ "$launched" = " haproxy" ]
+echo "PASS no orphan smart worker on launcher failure"
