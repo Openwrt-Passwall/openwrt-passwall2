@@ -1550,6 +1550,17 @@ function gen_config(var)
 				remote_dns_fake = true
 			end
 
+			-- DNS blocking must not broaden a connection-specific reject rule.
+			local function can_dns_block(e)
+				local network = api.trim(e.network)
+				return (network == "" or network == "tcp,udp")
+					and api.trim(e.protocol) == ""
+					and api.trim(e.inbound) == ""
+					and api.trim(e.source) == ""
+					and api.trim(e.sourcePort) == ""
+					and api.trim(e.port) == ""
+			end
+
 			--shunt rule
 			api.uci_foreach_c("shunt_rules", function(e)
 				if node["shunt_group"] ~= e.group then
@@ -1607,7 +1618,7 @@ function gen_config(var)
 							b_add = nil
 							domains = nil
 						end
-						if outboundTag and b_add then
+						if outboundTag and b_add and (outboundTag ~= "blackhole" or can_dns_block(e)) then
 							table.insert(dns_domain_rules, api.clone(domain_table))
 						end
 					end
