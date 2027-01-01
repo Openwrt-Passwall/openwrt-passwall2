@@ -161,6 +161,33 @@ function hide_menu()
 end
 
 function link_add_node()
+	-- JSON must not pass through the URI sanitizer or the shared links file.
+	local profile = http.formvalue("json_profile")
+	if profile then
+		if http.getenv("REQUEST_METHOD") ~= "POST" then return http.status(405, "POST required") end
+		if type(profile) ~= "string" or #profile > 2097152 then
+			return http.status(413, "Invalid profile size")
+		end
+		local args = {}
+		for _, key in ipairs({"group", "json_routing", "json_shunt", "json_outbound"}) do
+			local value = http.formvalue(key) or ""
+			if type(value) ~= "string" or #value > 255 or value:find("%c") then
+				return http.status(400, "Invalid import settings")
+			end
+			args[key] = util.shellquote(value)
+		end
+		local path = api.trim(luci.sys.exec("mktemp /tmp/passwall2-import.XXXXXX") or "")
+		if not path:match("^/tmp/passwall2%-import%.[%w]+$") then return http.status(500, "Temporary file error") end
+		local ok, status = pcall(function()
+			local written = fs.writefile(path, profile)
+			if written ~= true and written ~= #profile then return 1 end
+			return luci.sys.call(table.concat({"lua /usr/share/passwall2/subscribe.lua add_json",
+				args.group, util.shellquote(path), args.json_routing, args.json_shunt, args.json_outbound}, " "))
+		end)
+		fs.unlink(path)
+		if not ok or status ~= 0 then return http.status(400, "Invalid Xray JSON or routing settings") end
+		return http.write("OK")
+	end
 	-- Fragmented reception to overcome uhttpd limitations
 	local tmp_file = "/tmp/links.conf"
 	local chunk = http.formvalue("chunk")

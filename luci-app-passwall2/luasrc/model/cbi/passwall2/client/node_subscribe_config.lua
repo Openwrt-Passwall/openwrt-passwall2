@@ -157,6 +157,8 @@ o.rmempty = false
 o.description = translate("Whether unsafe connections are allowed. When checked, Certificate validation will be skipped.") .. "<br>" ..
 		translate("Used when the node link does not include this parameter.")
 
+if has_xray then require("luci.passwall2.json_routing_cbi")(s) end
+
 o = s:option(ListValue, "filter_keyword_mode", translate("Filter keyword Mode"))
 o.default = "5"
 o:value("0", translate("Close"))
