@@ -47,6 +47,8 @@ o:value("roundrobin", "roundRobin")
 o:value("random", "random")
 o:value("leastconn", "leastConn")
 o:value("source", "source")
+o:value("smart", translate("Smart Balancing"))
+o.description = translate("Smart Balancing adjusts primary server weights using health check latency and failures. Recovery is gradual. Saved weights and backup roles stay unchanged.")
 o.default = "roundrobin"
 o:depends("balancing_enable", true)
 

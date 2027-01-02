@@ -34,6 +34,8 @@ local cpu_thread = sys.exec('echo -n $(cat /proc/cpuinfo | grep "processor" | wc
 local health_check_type = api.uci_get_c("@global_haproxy[0]", "health_check_type") or "tcp"
 local health_check_inter = api.uci_get_c("@global_haproxy[0]", "health_check_inter") or "60"
 local balancingStrategy = api.uci_get_c("@global_haproxy[0]", "balancingStrategy") or "roundrobin"
+local smart = balancingStrategy == "smart"
+if smart then balancingStrategy = "roundrobin" end
 local console_port = api.uci_get_c("@global_haproxy[0]", "console_port")
 local bind_local = api.uci_get_c("@global_haproxy[0]", "bind_local") or "0"
 local bind_address = "0.0.0.0"
@@ -86,6 +88,9 @@ resolvers mydns
 {{dns}}
 ]]
 
+if smart then
+	haproxy_config = haproxy_config:gsub("haproxy%.sock", "haproxy.sock mode 600 level admin")
+end
 haproxy_config = haproxy_config:gsub("{{path}}",  haproxy_path)
 haproxy_config = haproxy_config:gsub("{{nbthread}}",  cpu_thread)
 
@@ -226,6 +231,15 @@ listen %s
 ]], appname))
 	end
 
+	-- Scale each primary group proportionally so weight 1 has room to decrease.
+	local scale = 1
+	if smart then
+		local largest = 1
+		for _, row in ipairs(listens[port]) do
+			if tostring(row.backup) ~= "1" then largest = math.max(largest, tonumber(row.lbweight)) end
+		end
+		scale = math.floor(256 / largest)
+	end
 	local count_M, count_B = 1, 1
 	for i, o in ipairs(listens[port]) do
 		local remark = (o.server_remark or ""):gsub("[%[%]]", "")
@@ -251,7 +265,8 @@ listen %s
 		local server_conf = "server {{remark}} {{server}} weight {{weight}} {{resolvers}} {{check_arg}} {{backup}}"
 		server_conf = server_conf:gsub("{{remark}}", remark)
 		server_conf = server_conf:gsub("{{server}}", server)
-		server_conf = server_conf:gsub("{{weight}}", o.lbweight)
+		local weight = tonumber(o.lbweight) * (tostring(o.backup) == "1" and 1 or scale)
+		server_conf = server_conf:gsub("{{weight}}", tostring(weight))
 		local resolvers = "resolvers mydns"
 		if api.is_ip(o.server_address) then
 			resolvers = ""
