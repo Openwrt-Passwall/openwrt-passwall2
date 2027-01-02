@@ -705,21 +705,25 @@ set_tproxy_sysctl() {
 	done
 }
 
-# Keep locally generated proxy connections on the original OUTPUT path.
+# Limit only the LAN bypass. OUTPUT and non-TCP/UDP traffic keep the IP rule.
 add_vps_bypass() {
 	local chain="$1" family="$2" set="$3" services="$4"
 	local base="add rule $NFTABLE_NAME $chain $family daddr @$set"
-	local entries="" entry addr endpoint
+	local entries="" addresses="" entry addr endpoint
 	for entry in $services; do
 		addr=${entry%%,*}
 		endpoint=${entry#*,}
+		case " $addresses " in
+			*" $addr,"*) ;;
+			*) addresses="$addresses$addr, " ;;
+		esac
 		entries="${entries:+$entries, }$addr . ${endpoint%,*} . ${endpoint#*,}"
 	done
 	if [ -n "$entries" ]; then
-		# Install both rules atomically. Older nft versions may lack th support.
 		nft "$base meta l4proto != { tcp, udp } counter return
-$base meta l4proto { tcp, udp } $family daddr . meta l4proto . th dport != { $entries } counter return" && return 0
-		log_i18n 1 "Cannot apply node service exceptions. Keeping full node bypass."
+$base $family daddr != { ${addresses%, } } counter return
+$base meta l4proto { tcp, udp } $family daddr . meta l4proto . th dport { $entries } counter return" && return 0
+		log_i18n 1 "Cannot apply node port rules. Keeping full node bypass."
 	fi
 	nft "$base counter return"
 }
@@ -777,7 +781,10 @@ add_firewall_rule() {
 
 	# Filter all node IPs
 	[ "${bypass_node}" = "1" ] && {
-		local services4="$(vps_services 4)" services6="$(vps_services 6)"
+		local endpoints services4 services6
+		endpoints=$(node_endpoints)
+		services4=$(printf '%s\n' "$endpoints" | grep -v ':')
+		services6=$(printf '%s\n' "$endpoints" | grep ':')
 		filter_vpsip > /dev/null 2>&1 &
 		filter_haproxy > /dev/null 2>&1 &
 		# Prevent some conditions

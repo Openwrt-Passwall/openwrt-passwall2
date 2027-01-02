@@ -2685,14 +2685,17 @@ msgstr "注意：自動嘗試擷取 Clash 訂閱中的節點 DNS，停用則不�
 msgid "Never expires"
 msgstr "長期有效"
 
-msgid "Apply LAN rules to services on node IPs"
-msgstr "節點 IP 上依區域網路規則分流的服務"
+msgid "Node bypass mode (LAN)"
+msgstr "節點防迴圈直連模式（區域網路）"
 
-msgid "Enter IP,protocol,port per entry. Only matching LAN traffic skips the automatic node bypass. Do not include proxy ports. Router output is unchanged."
-msgstr "每項填寫 IP,協定,連接埠。僅符合的區域網路流量略過節點自動直連。請勿填寫代理連接埠。路由器本身的流量不受影響。"
+msgid "Entire node IP (default)"
+msgstr "按節點 IP 直連（預設）"
 
-msgid "Expected IP,tcp|udp,port (1-65535)"
-msgstr "請填寫 IP,tcp 或 udp,連接埠（1-65535）"
+msgid "Node IP, protocol and port"
+msgstr "按節點 IP、協定及連接埠直連"
 
-msgid "Cannot apply node service exceptions. Keeping full node bypass."
-msgstr "無法套用節點服務例外規則，保留節點整個 IP 直連。"
+msgid "Requires node bypass. Other LAN services follow normal routing. Unresolved addresses and port hopping retain full IP bypass. Router output is unchanged."
+msgstr "僅在啟用繞過節點時生效。其他區域網路服務按原規則分流。未解析的位址和跳躍連接埠保留整 IP 直連。路由器自身出站不變。"
+
+msgid "Cannot apply node port rules. Keeping full node bypass."
+msgstr "無法套用節點連接埠規則，保留整 IP 直連。"

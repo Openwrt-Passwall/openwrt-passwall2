@@ -29,18 +29,46 @@ config_n_get() {
 	echo "${ret:=$3}"
 }
 
-# Read literal service endpoints only. Never interpolate unchecked UCI text into nft.
-vps_services() {
-	config_n_get @global_forwarding[0] vps_service | awk -v family="$1" '
-	{
-		for (i = 1; i <= NF; i++) {
-			if (split($i, a, ",") != 3 || a[2] !~ /^(tcp|udp)$/ ||
-			    a[3] !~ /^[1-9][0-9]*$/ || a[3] > 65535) continue
-			if (family == 4 && a[1] !~ /^[0-9.]+$/) continue
-			if (family == 6 && (a[1] !~ /^[0-9a-fA-F:.]+$/ || !index(a[1], ":"))) continue
-			if (!seen[$i]++) print $i
+# Emit literal IP,protocol,port tuples once per firewall load. Unknown DNS
+# answers stay on the original VPS bypass until the next reload.
+node_endpoints() {
+	[ "$(config_n_get @global_forwarding[0] node_bypass_mode ip)" = port ] || return 0
+	local records host ips budget=8
+	records=$(uci -q show "$CONFIG" | awk -F"'" '
+		$1 ~ /^passwall2\.[^.]+=nodes$/ {split($1,k,/[.=]/); nodes[k[2]]=1}
+		$1 ~ /^passwall2\.[^.]+\.(address|download_address|port|protocol|transport|hysteria2?_hop|ports)=$/ {
+			split($1,k,/[.=]/); a[k[2],k[3]]=$2
 		}
-	}'
+		END {
+			for (n in nodes) {
+				h=a[n,"address"]; p=a[n,"port"]; t=a[n,"transport"]; s=tolower(a[n,"protocol"])
+				if (a[n,"download_address"]) print a[n,"download_address"], "full", 0
+				if (!h) continue
+				if (p !~ /^[1-9][0-9]*$/ || p+0>65535 || a[n,"ports"] || a[n,"hysteria_hop"] || a[n,"hysteria2_hop"]) {
+					print h,"full",0; continue
+				}
+				if (s ~ /^(tuic|wireguard|hysteria2?)$/ || t ~ /^(quic|kcp|mkcp)$/) print h,"udp",p
+				else if (s ~ /^(vmess|vless|trojan|http)$/ && t ~ /^(|tcp|raw|ws|grpc|http|httpupgrade|xhttp|splithttp)$/) print h,"tcp",p
+				else { print h,"tcp",p; print h,"udp",p }
+			}
+		}')
+	{
+		printf '%s\n' "$records"
+		# Bound startup time for large subscriptions. Resolve each host once.
+		printf '%s\n' "$records" | awk 'NF==3 && $1 !~ /^[0-9.]+$/ && $1 ~ /^[a-zA-Z0-9][a-zA-Z0-9.-]*$/ && !seen[$1]++ {print $1}' |
+		while read -r host; do
+			[ "$budget" -gt 0 ] || break
+			budget=$((budget - 1))
+			ips=$(resolveip -t 1 "$host" 2>/dev/null) || continue
+			for ip in $ips; do
+				printf '%s\n' "$records" | awk -v h="$host" -v ip="$ip" '$1==h {print ip,$2,$3}'
+			done
+		done
+	} | awk 'NF==3 && ($1 ~ /^[0-9.]+$/ || ($1 ~ /^[0-9a-fA-F:.]+$/ && index($1,":"))) {
+		if ($2=="full") full[$1]=1
+		else if ($2 ~ /^(tcp|udp)$/ && $3 ~ /^[0-9]+$/) entries[$1 "," $2 "," $3]=$1
+	}
+	END {for (e in entries) if (!full[entries[e]]) print e}'
 }
 
 config_t_get() {

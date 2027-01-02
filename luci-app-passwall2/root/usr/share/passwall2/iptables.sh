@@ -668,16 +668,27 @@ set_tproxy_sysctl() {
 	done
 }
 
-# Match destination address, protocol and destination port in one ipset.
 prepare_vps_services() {
 	local name="$1" family="$2" entries="$3" entry
-	[ -n "$entries" ] || return 0
+	[ -n "$entries" ] || return 1
 	ipset -! create "$name" hash:ip,port family "$family" || return 1
-	ipset flush "$name" || return 1
+	ipset -! create "${name}_ips" hash:ip family "$family" || return 1
+	ipset flush "$name" && ipset flush "${name}_ips" || return 1
 	for entry in $entries; do
 		ipset -! add "$name" "${entry%,*}:${entry##*,}" || return 1
+		ipset -! add "${name}_ips" "${entry%%,*}" || return 1
 	done
-	echo "-m set ! --match-set $name dst,dst"
+}
+
+add_vps_bypass() {
+	local cmd="$1" set="$2" name="$3"
+	if [ -n "$name" ]; then
+		$cmd -A PSW2 $(dst $set) -m set ! --match-set "${name}_ips" dst -j RETURN &&
+		$cmd -A PSW2 $(dst $set) -m set --match-set "$name" dst,dst -j RETURN &&
+		$cmd -A PSW2 $(dst $set) -p "${4:-icmp}" -j RETURN && return 0
+		log_i18n 1 "Cannot apply node port rules. Keeping full node bypass."
+	fi
+	$cmd -A PSW2 $(dst $set) -j RETURN
 }
 
 add_firewall_rule() {
@@ -730,11 +741,26 @@ add_firewall_rule() {
 
 	# Filter all node IPs
 	[ "${bypass_node}" = "1" ] && {
-		local services4 services6
-		services4=$(prepare_vps_services psw2_services inet "$(vps_services 4)") ||
-				log_i18n 1 "Cannot apply node service exceptions. Keeping full node bypass."
-		services6=$(prepare_vps_services psw2_services6 inet6 "$(vps_services 6)") ||
-				log_i18n 1 "Cannot apply node service exceptions. Keeping full node bypass."
+		local endpoints services4 services6
+		endpoints=$(node_endpoints)
+		services4=$(printf '%s\n' "$endpoints" | grep -v ':')
+		services6=$(printf '%s\n' "$endpoints" | grep ':')
+		if [ -n "$services4" ]; then
+			if prepare_vps_services psw2_services4 inet "$services4"; then
+				services4=psw2_services4
+			else
+				services4=""
+				log_i18n 1 "Cannot apply node port rules. Keeping full node bypass."
+			fi
+		fi
+		if [ -n "$services6" ]; then
+			if prepare_vps_services psw2_services6 inet6 "$services6"; then
+				services6=psw2_services6
+			else
+				services6=""
+				log_i18n 1 "Cannot apply node port rules. Keeping full node bypass."
+			fi
+		fi
 		filter_vpsip > /dev/null 2>&1 &
 		filter_haproxy > /dev/null 2>&1 &
 	}
@@ -757,7 +783,7 @@ add_firewall_rule() {
 	fi
 
 	$ipt_n -N PSW2
-	[ "${bypass_node}" = "1" ] && $ipt_n -A PSW2 $(dst $IPSET_VPS) $services4 -j RETURN
+	[ "${bypass_node}" = "1" ] && add_vps_bypass "$ipt_n" "$IPSET_VPS" "$services4"
 	$ipt_n -A PSW2 $(comment "WAN_IP_RETURN") $(dst $IPSET_WAN) -j RETURN
 
 	[ "$accept_icmp" = "1" ] && insert_rule_after "$ipt_n" "PREROUTING" "prerouting_rule" "$(dst $IPSET_DIRECT !) -p icmp -j PSW2"
@@ -786,7 +812,7 @@ add_firewall_rule() {
 	# Socket Only TCP, UDP Invalid.
 	$ipt_m -A PSW2 -p tcp -m socket --transparent -j MARK --set-mark ${FWMARK}
 	$ipt_m -A PSW2 -p tcp -m socket --transparent -j ACCEPT
-	[ "${bypass_node}" = "1" ] && $ipt_m -A PSW2 $(dst $IPSET_VPS) $services4 -j RETURN
+	[ "${bypass_node}" = "1" ] && add_vps_bypass "$ipt_m" "$IPSET_VPS" "$services4"
 	$ipt_m -A PSW2 $(comment "WAN_IP_RETURN") $(dst $IPSET_WAN) -j RETURN
 	$ipt_m -A PSW2 -m conntrack --ctdir REPLY -j RETURN
 
@@ -802,7 +828,7 @@ add_firewall_rule() {
 
 	[ "$accept_icmpv6" = "1" ] && {
 		$ip6t_n -N PSW2
-		[ "${bypass_node}" = "1" ] && $ip6t_n -A PSW2 $(dst $IPSET_VPS6) $services6 -j RETURN
+		[ "${bypass_node}" = "1" ] && add_vps_bypass "$ip6t_n" "$IPSET_VPS6" "$services6" ipv6-icmp
 		$ip6t_n -A PREROUTING $(dst $IPSET_DIRECT6 !) -p ipv6-icmp -j PSW2
 
 		$ip6t_n -N PSW2_OUTPUT
@@ -829,7 +855,7 @@ add_firewall_rule() {
 	# Socket Only TCP, UDP Invalid.
 	$ip6t_m -A PSW2 -p tcp -m socket --transparent -j MARK --set-mark ${FWMARK}
 	$ip6t_m -A PSW2 -p tcp -m socket --transparent -j ACCEPT
-	[ "${bypass_node}" = "1" ] && $ip6t_m -A PSW2 $(dst $IPSET_VPS6) $services6 -j RETURN
+	[ "${bypass_node}" = "1" ] && add_vps_bypass "$ip6t_m" "$IPSET_VPS6" "$services6" ipv6-icmp
 	$ip6t_m -A PSW2 $(comment "WAN6_IP_RETURN") $(dst $IPSET_WAN6) -j RETURN
 	$ip6t_m -A PSW2 -m conntrack --ctdir REPLY -j RETURN
 
