@@ -1,0 +1,109 @@
+#!/bin/sh
+# No daemon. Commit the entire table in one netlink transaction.
+set -f
+exec 9>>/var/lock/passwall2-guard.lock || exit 1
+flock -x 9 || exit 1
+uci -q get 'passwall2.@global[0]' >/dev/null || exit 1
+# Read one snapshot. Preserve entry boundaries before building shell lists.
+. /lib/functions.sh
+guard_section=
+invalid_lan=0
+invalid_endpoint=0
+config_cb() {
+	if [ "$1" = global ] && [ -z "$guard_section" ]; then
+		guard_section=$2
+	fi
+}
+option_cb() {
+	[ "$CONFIG_SECTION" = "$guard_section" ] || return 0
+	case "$1:$2" in
+		guard_lan:|guard_lan:*[[:space:]]*) invalid_lan=1 ;;
+		guard_endpoint:|guard_endpoint:*[[:space:]]*) invalid_endpoint=1 ;;
+	esac
+}
+list_cb() { option_cb "$@"; }
+config_load passwall2 || exit 1
+[ -n "$guard_section" ] || exit 1
+config_get mode "$guard_section" kill_switch
+case "$mode" in
+	'')
+		# Missing settings are normal on a fresh install. Never disarm
+		# an existing table after a partial restore or option removal.
+		if nft list table inet pw2_guard >/dev/null 2>&1; then exit 1; fi
+		exit 0 ;;
+	0)
+		command -v nft >/dev/null || exit 0
+		nft list table inet pw2_guard >/dev/null 2>&1 || exit 0
+		exec nft delete table inet pw2_guard ;;
+	1) ;;
+	*) exit 1 ;;
+esac
+
+config_get devices "$guard_section" guard_lan br-lan
+config_get endpoints "$guard_section" guard_endpoint
+for device in $devices; do
+	case "$device" in
+		*[!a-zA-Z0-9_.-]*|.|..|lo) invalid_lan=1 ;;
+	esac
+	[ "${#device}" -le 15 ] || invalid_lan=1
+done
+
+apply_guard() {
+	# Recreate rather than flush so no obsolete chains or sets remain.
+	nft -f - <<NFT
+add table inet pw2_guard
+delete table inet pw2_guard
+table inet pw2_guard {
+	chain transit {
+		type filter hook forward priority -10; policy drop;
+		counter drop
+	}
+	chain local_out {
+		type filter hook output priority 10; policy drop;
+		oifname "lo" accept
+		$(for device in $devices; do printf 'oifname "%s" accept\n' "$device"; done)
+		meta nfproto ipv4 udp sport 68 udp dport 67 accept
+		meta nfproto ipv6 udp sport 546 udp dport 547 accept
+		ip6 hoplimit 255 icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } accept
+		$1
+		counter drop
+	}
+}
+NFT
+}
+
+# On first enable install a restrictive baseline even if a transport is invalid.
+if [ "$invalid_lan" = 1 ]; then
+	if ! nft list table inet pw2_guard >/dev/null 2>&1; then
+		devices=br-lan
+		apply_guard ""
+	fi
+	exit 1
+fi
+if ! nft list table inet pw2_guard >/dev/null 2>&1; then
+	apply_guard "" || exit 1
+fi
+[ "$invalid_endpoint" = 0 ] || exit 1
+rules=""
+for entry in $endpoints; do
+	proto=${entry%%/*}
+	rest=${entry#*/}
+	addr=${rest%/*}
+	port=${rest##*/}
+	case "$proto" in tcp|udp) ;; *) exit 1 ;; esac
+	case "$addr" in
+		''|*[!0-9a-fA-F:.]*) exit 1 ;;
+		*:*) family=ip6 ;;
+		*.*)
+			# Do not let nft resolve a malformed address as a hostname.
+			echo "$addr" | awk -F '[.]' 'NF != 4 { exit 1 }
+				{ for (i=1; i<=4; i++) if ($i !~ /^[0-9]+$/ || $i ~ /^0[0-9]/ || $i > 255) exit 1 }' || exit 1
+			family=ip ;;
+		*) exit 1 ;;
+	esac
+	case "$port" in ''|*[!0-9]*|0*) exit 1 ;; esac
+	[ "$port" -le 65535 ] || exit 1
+	rules="$rules
+		$family daddr $addr $proto dport $port counter accept"
+done
+apply_guard "$rules"
