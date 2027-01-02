@@ -137,6 +137,7 @@ function copy_instance(var)
 			if line:find("dhcp") then filter = true end
 			if line:find("server=") == 1 then filter = true end
 			if line:find("port=") == 1 then filter = true end
+			if line:find("group=") == 1 then filter = true end
 			if line:find("conf%-dir=") == 1 then
 				filter = true
 				if TMP_DNSMASQ_PATH then

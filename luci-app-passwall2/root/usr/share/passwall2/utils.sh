@@ -33,14 +33,15 @@ config_n_get() {
 # answers stay on the original VPS bypass until the next reload.
 node_endpoints() {
 	[ "$(config_n_get @global_forwarding[0] node_bypass_mode ip)" = port ] || return 0
-	local records host ips budget=8
+	local records host ips ip budget=8
 	records=$(uci -q show "$CONFIG" | awk -F"'" '
-		$1 ~ /^passwall2\.[^.]+=nodes$/ {split($1,k,/[.=]/); nodes[k[2]]=1}
+		$1 ~ /^passwall2\.[^.]+=nodes$/ {split($1,k,/[.=]/); nodes[++count]=k[2]}
 		$1 ~ /^passwall2\.[^.]+\.(address|download_address|port|protocol|transport|hysteria2?_hop|ports)=$/ {
 			split($1,k,/[.=]/); a[k[2],k[3]]=$2
 		}
 		END {
-			for (n in nodes) {
+			for (i=1; i<=count; i++) {
+				n=nodes[i]
 				h=a[n,"address"]; p=a[n,"port"]; t=a[n,"transport"]; s=tolower(a[n,"protocol"])
 				if (a[n,"download_address"]) print a[n,"download_address"], "full", 0
 				if (!h) continue
@@ -160,11 +161,13 @@ log_i18n() {
 }
 
 clean_log() {
-	logsnum=$(cat $LOG_FILE 2>/dev/null | wc -l)
-	[ "$logsnum" -gt 1000 ] && {
-		echo "" > $LOG_FILE
-		log_i18n 0 "Log file is too long, clear it!"
-	}
+	[ -f "$LOG_FILE" ] || return 0
+	[ "$(wc -l < "$LOG_FILE")" -ge 1000 ] || return 0
+	local tmp
+	tmp=$(mktemp "${LOG_FILE}.XXXXXX") || return 1
+	tail -n 500 "$LOG_FILE" > "$tmp" && mv -f "$tmp" "$LOG_FILE" && return 0
+	rm -f "$tmp"
+	return 1
 }
 
 lua_api() {
@@ -430,7 +433,7 @@ ln_run() {
 		mkdir -p $TMP_PROCESS_LIST_PATH
 		process_count=$(ls $TMP_PROCESS_LIST_PATH | grep -v "^_" | wc -l)
 		process_count=$((process_count + 1))
-		echo "sudo -g $DIRECT_GROUP ${file_func:-log 1 "${ln_name}"} $@ >${output}" > $TMP_PROCESS_LIST_PATH/$process_count
+		echo "${file_func:-log 1 "${ln_name}"} $@ >${output}" > $TMP_PROCESS_LIST_PATH/$process_count
 		return
 	}
 
@@ -440,7 +443,7 @@ ln_run() {
 
 	process_count=$(ls $TMP_SCRIPT_FUNC_PATH | grep -v "^_" | wc -l)
 	process_count=$((process_count + 1))
-	echo "sudo -g $DIRECT_GROUP ${file_func:-log 1 "${ln_name}"} $@ >${output}" > $TMP_SCRIPT_FUNC_PATH/$process_count
+	echo "${file_func:-log 1 "${ln_name}"} $@ >${output}" > $TMP_SCRIPT_FUNC_PATH/$process_count
 }
 
 run_process_queue() {
@@ -451,7 +454,7 @@ run_process_queue() {
 			cmd_check=$(echo $cmd | awk -F '>' '{print $1}')
 			icount=$(busybox pgrep -f "$(echo $cmd_check)" | wc -l)
 			if [ $icount = 0 ]; then
-				eval $(echo "nohup ${cmd} 2>&1 &") >/dev/null 2>&1 &
+				eval $(echo "nohup sudo -g $DIRECT_GROUP ${cmd} 2>&1 &") >/dev/null 2>&1 &
 			fi
 			mv -f ${TMP_PROCESS_LIST_PATH}/${filename} ${TMP_SCRIPT_FUNC_PATH}/queued_${filename}
 		done

@@ -22,7 +22,7 @@ while [ "$ENABLED" -eq 1 ]; do
 			icount=$(busybox pgrep -f "${escape_cmd}" | wc -l)
 			if [ $icount = 0 ]; then
 				log 0 "${cmd} crashed, restarting."
-				eval $(echo "nohup ${cmd} 2>&1 &") >/dev/null 2>&1 &
+				eval $(echo "nohup sudo -g $DIRECT_GROUP ${cmd} 2>&1 &") >/dev/null 2>&1 &
 			fi
 		done
 	}
