@@ -2514,9 +2514,6 @@ msgstr "在网关上启用 UPnP/NAT-PMP 端口映射以提升打洞成功率。"
 msgid "valid time (hh:mm)"
 msgstr "有效时间（hh:mm）"
 
-msgid "Disable TLS Reuse"
-msgstr "禁用 TLS 连接复用"
-
 msgid "Not Set"
 msgstr "未设置"
 

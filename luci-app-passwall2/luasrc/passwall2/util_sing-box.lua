@@ -708,11 +708,7 @@ function gen_outbound(flag, node, tag, proxy_table)
 		if node.protocol == "anytls" then
 			protocol_table = {
 				password = (node.password and node.password ~= "") and node.password or "",
-				idle_session_check_interval = "30s",
-				idle_session_timeout = "30s",
-				min_idle_session = 5,
-				disable_reuse = (node.anytls_disable_reuse == "1") and true or nil,
-				client_metadata = api.compare_versions(local_version, ">=", "1.13.16") and "anytls/0.0.13" or nil,
+				client_metadata = "anytls/0.0.13",
 				tls = tls
 			}
 		end

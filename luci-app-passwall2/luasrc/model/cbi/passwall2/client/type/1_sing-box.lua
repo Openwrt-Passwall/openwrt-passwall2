@@ -717,10 +717,6 @@ if singbox_tags:find("with_utls") then
 	o:depends({ reality = true })
 end
 
-o = s:option(Flag, "anytls_disable_reuse", translate("Disable TLS Reuse"))
-o.default = 0
-o:depends({ protocol = "anytls" })
-
 o = s:option(ListValue, "transport", translate("Transport"))
 o:value("tcp", "TCP")
 o:value("http", "HTTP")

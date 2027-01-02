@@ -2528,9 +2528,6 @@ msgstr "برای بهبود موفقیت در پانچ کردن حفره، نگ�
 msgid "valid time (hh:mm)"
 msgstr "زمان معتبر (ساعت:میلی‌متر)"
 
-msgid "Disable TLS Reuse"
-msgstr "غیرفعال کردن استفاده مجدد از TLS"
-
 msgid "Not Set"
 msgstr "تنظیم نشده"
 

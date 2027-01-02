@@ -2529,9 +2529,6 @@ msgstr "Включите сопоставление портов UPnP/NAT-PMP н
 msgid "valid time (hh:mm)"
 msgstr "Время действия (чч:мм)"
 
-msgid "Disable TLS Reuse"
-msgstr "Отключить повторное использование TLS"
-
 msgid "Not Set"
 msgstr "Не задано"
 

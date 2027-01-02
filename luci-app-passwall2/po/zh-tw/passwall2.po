@@ -2520,9 +2520,6 @@ msgstr "在網關上啟用 UPnP/NAT-PMP 連接埠對映以提升打洞成功率�
 msgid "valid time (hh:mm)"
 msgstr "有效時間（hh:mm）"
 
-msgid "Disable TLS Reuse"
-msgstr "禁用 TLS 連接復用"
-
 msgid "Not Set"
 msgstr "未設置"
 
